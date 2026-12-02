@@ -14,8 +14,8 @@ android {
         applicationId = "dev.metzook.teleprompter"
         minSdk = 29
         targetSdk = 36
-        versionCode = 19
-        versionName = "0.9.7"
+        versionCode = 20
+        versionName = "0.10.0"
     }
 
     buildTypes {

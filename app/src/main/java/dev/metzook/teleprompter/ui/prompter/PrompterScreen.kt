@@ -40,7 +40,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.BoxScope
@@ -57,17 +56,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -155,6 +147,21 @@ import dev.metzook.teleprompter.vault.Script
 import dev.metzook.teleprompter.vault.ScriptRepository
 import dev.metzook.teleprompter.vault.sections
 import dev.metzook.teleprompter.vault.toDisplaySegments
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import dev.metzook.teleprompter.ui.components.MarkerIcons
+import dev.metzook.teleprompter.ui.theme.Atkinson
+import dev.metzook.teleprompter.ui.theme.Prompter
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -317,6 +324,7 @@ fun PrompterScreen(
             asrModel = if (followVoice || voiceCommands) preferredModel else null
             parsed = p
             script = loadedScript
+            settingsRepo.setLastScriptId(scriptId)
         }
         ready = true
     }
@@ -1150,9 +1158,10 @@ fun PrompterScreen(
                     Spacer(Modifier.height(topSpacer))
                     Text(
                         text = annotated,
-                        color = Color.White,
+                        color = Prompter.Text,
                         fontSize = fontSp.sp,
                         lineHeight = (fontSp * 1.4f).sp,
+                        fontFamily = Atkinson,
                         fontWeight = FontWeight.Medium,
                         onTextLayout = { textLayout = it },
                         modifier = Modifier
@@ -1174,26 +1183,43 @@ fun PrompterScreen(
                         animationSpec = infiniteRepeatable(tween(500), RepeatMode.Reverse),
                         label = "lostPulse",
                     ).value
-                } else if (frozen) 0.5f else 0.9f
+                } else if (frozen) 0.5f else 1f
                 Canvas(Modifier.fillMaxSize()) {
                     val y = size.height * EYELINE_FRACTION
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.06f),
-                        start = Offset(0f, y),
-                        end = Offset(size.width, y),
-                        strokeWidth = 2.dp.toPx(),
+                    val lineH = (fontSp * 1.4f).sp.toPx()
+                    // Focus gradient (§5.1): read text above the eyeline drops to
+                    // Prompter.Dim. Black over black glass dims only the glyphs;
+                    // a short ramp ends at the eyeline, so the line just read is
+                    // already dim while the line to read stays bright.
+                    val dim = 1f - Prompter.Dim.red
+                    val ramp = (lineH * 0.25f).coerceAtMost(y)
+                    if (y - ramp > 0f) {
+                        drawRect(Color.Black.copy(alpha = dim), size = Size(size.width, y - ramp))
+                    }
+                    drawRect(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = dim), Color.Transparent),
+                            startY = y - ramp,
+                            endY = y,
+                        ),
+                        topLeft = Offset(0f, y - ramp),
+                        size = Size(size.width, ramp),
                     )
-                    val h = 14.dp.toPx()
-                    val w = 10.dp.toPx()
+                    // The eyeline: a small yellow triangle pointing at the middle
+                    // of the line to read.
+                    val cy = y + lineH / 2
+                    val h = 16.dp.toPx()
+                    val w = 12.dp.toPx()
+                    val x0 = 6.dp.toPx()
                     val marker = Path().apply {
-                        moveTo(0f, y - h / 2)
-                        lineTo(w, y)
-                        lineTo(0f, y + h / 2)
+                        moveTo(x0, cy - h / 2)
+                        lineTo(x0 + w, cy)
+                        lineTo(x0, cy + h / 2)
                         close()
                     }
                     drawPath(
                         marker,
-                        color = if (frozen) Color(0xFF8F8F8F) else Color(0xFFFFC24B),
+                        color = if (frozen) Prompter.Mute else Prompter.Hi,
                         alpha = markerAlpha,
                     )
                 }
@@ -1202,24 +1228,35 @@ fun PrompterScreen(
             val progress = if (scrollState.maxValue > 0) {
                 scrollState.value.toFloat() / scrollState.maxValue
             } else 0f
+            // A hairline along the top edge: how far into the script.
             if (progress > 0f) {
                 Box(
                     Modifier
-                        .align(Alignment.TopEnd)
-                        .fillMaxHeight(progress)
-                        .width(3.dp)
-                        .background(Color.White.copy(alpha = 0.25f)),
+                        .align(Alignment.TopStart)
+                        .fillMaxWidth(progress)
+                        .height(2.dp)
+                        .background(Color.White.copy(alpha = 0.3f)),
                 )
             }
 
             if (playing) {
                 Text(
                     formatTime(remainingSec),
-                    color = Color.White.copy(alpha = 0.35f),
+                    color = Prompter.Mute.copy(alpha = 0.6f),
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(12.dp),
+                )
+            }
+
+            // ぺらぺら, the listening light: the kana fill yellow with the mic level.
+            if (engine != null && asrState.listening) {
+                ListeningKana(
+                    level = engine.level,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 18.dp, end = 20.dp),
                 )
             }
 
@@ -1255,20 +1292,18 @@ fun PrompterScreen(
                         .align(Alignment.BottomStart)
                         .padding(start = 12.dp, bottom = 12.dp, end = 80.dp),
                 ) {
+                    // Listening itself shows in the kana light; this line says
+                    // what follow is doing with what it hears.
                     Text(
-                        "● $statusText",
-                        color = if (asrState.listening) {
-                            Color(0xFF7CCB7C).copy(alpha = 0.7f)
-                        } else {
-                            Color.White.copy(alpha = 0.4f)
-                        },
+                        statusText.orEmpty(),
+                        color = if (asrState.listening) Prompter.Mute else Prompter.Mute.copy(alpha = 0.6f),
                         style = MaterialTheme.typography.labelSmall,
                     )
                     val line = asrState.partial.ifBlank { asrState.lastFinal }
                     if (followActive) {
                         Text(
                             followCommands.hints.joinToString(" or ") { "“$it”" } + " · back one screen",
-                            color = Color.White.copy(alpha = 0.6f),
+                            color = Prompter.Mute.copy(alpha = 0.8f),
                             style = MaterialTheme.typography.labelSmall,
                         )
                     }
@@ -1295,52 +1330,52 @@ fun PrompterScreen(
             ) {
                 Text(
                     "↑ back one screen",
-                    color = Color.White,
+                    color = Prompter.Text,
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier
-                        .background(Color(0xCC2E7D32), RoundedCornerShape(50))
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                        .background(Prompter.Tile, RoundedCornerShape(50))
+                        .padding(horizontal = 18.dp, vertical = 8.dp),
                 )
             }
 
             if (countdown > 0) {
                 Column(
-                    Modifier.fillMaxSize(),
+                    // A scrim, so the number never sits on top of the script.
+                    Modifier.fillMaxSize().background(Prompter.Black.copy(alpha = 0.8f)),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
                         "$countdown",
-                        color = Color.White,
-                        fontSize = 96.sp,
-                        fontWeight = FontWeight.Bold,
+                        color = Prompter.Text,
+                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 112.sp, lineHeight = 112.sp),
                     )
                     TextButton(onClick = {
                         countdownJob?.cancel()
                         countdown = 0
                         playing = true
                     }) {
-                        Text("Start now", color = Color.White.copy(alpha = 0.7f))
+                        Text("Start now", style = MaterialTheme.typography.labelLarge, color = Prompter.Label)
                     }
                 }
             }
 
             if (armed) {
                 Column(
-                    Modifier.fillMaxSize(),
+                    Modifier.fillMaxSize().background(Prompter.Black.copy(alpha = 0.8f)),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
                         "Speak to start",
-                        color = Color.White.copy(alpha = 0.75f),
-                        style = MaterialTheme.typography.titleLarge,
+                        color = Prompter.Text,
+                        style = MaterialTheme.typography.headlineMedium,
                     )
                     TextButton(onClick = {
                         armed = false
                         playing = true
                     }) {
-                        Text("Start now", color = Color.White.copy(alpha = 0.7f))
+                        Text("Start now", style = MaterialTheme.typography.labelLarge, color = Prompter.Label)
                     }
                 }
             }
@@ -1374,7 +1409,6 @@ fun PrompterScreen(
         ) {
             ControlsPanel(
                 title = loaded.title,
-                subtitle = "$wordCount words",
                 positionFraction = if (scriptIndex.tokens.size > 1) {
                     eyelineToken / (scriptIndex.tokens.size - 1).toFloat()
                 } else 0f,
@@ -1415,13 +1449,13 @@ fun PrompterScreen(
                     countdownSec = COUNTDOWN_CYCLE[(idx + 1).mod(COUNTDOWN_CYCLE.size)]
                     scope.launch { settingsRepo.setCountdownSec(countdownSec) }
                 },
-                followLabel = targetStatus.let { st ->
+                // The model this script needs, while it downloads.
+                followProgress = targetStatus.let { st ->
                     when {
-                        preferredModel != null -> "Follow voice"
-                        st is ModelStatus.Downloading ->
-                            "Follow voice · ${(st.progress.fraction * 100).toInt()} %"
-                        st is ModelStatus.Waiting -> "Follow voice · waiting"
-                        else -> "Follow voice"
+                        preferredModel != null -> null
+                        st is ModelStatus.Downloading -> st.progress.fraction
+                        st is ModelStatus.Waiting -> 0f
+                        else -> null
                     }
                 },
                 followNote = micNote ?: followTarget?.let { target ->
@@ -1431,6 +1465,8 @@ fun PrompterScreen(
                             "${target.languageName} speech model: ${targetStatus.describeInline()}"
                         is ModelStatus.Failed ->
                             "The ${target.languageName} speech model didn't download. Tap Follow voice to retry."
+                        // The switch downloads it; say what that costs.
+                        ModelStatus.Absent -> "Needs the ${target.languageName} speech model (${target.sizeLabel})"
                         else -> null
                     }
                 },
@@ -1475,10 +1511,16 @@ fun PrompterScreen(
     }
 }
 
+/**
+ * The paused panel (docs/design/round2, "Marker"): title and close; the
+ * timebar; restart, play and countdown in one row, since the countdown
+ * belongs to play; speed and size; the voice modes; then the rig tiles.
+ * Dark in both themes: it opens while the phone sits behind the glass.
+ * Play is its one yellow thing.
+ */
 @Composable
 private fun ControlsPanel(
     title: String,
-    subtitle: String,
     positionFraction: Float,
     totalSec: Int,
     sections: List<Pair<String, Float>>,
@@ -1499,7 +1541,7 @@ private fun ControlsPanel(
     onEditFrame: () -> Unit,
     countdownSec: Int,
     onCountdownCycle: () -> Unit,
-    followLabel: String,
+    followProgress: Float?,
     followNote: String?,
     followVoice: Boolean,
     onFollowVoice: (Boolean) -> Unit,
@@ -1513,15 +1555,15 @@ private fun ControlsPanel(
     onExit: () -> Unit,
 ) {
     Surface(
-        color = Color(0xF2161616),
-        contentColor = Color.White,
+        color = Prompter.Panel,
+        contentColor = Prompter.Text,
         shape = if (landscape) {
-            RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
+            RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
         } else {
-            RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+            RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         },
         modifier = (if (landscape) {
-            Modifier.width(340.dp).fillMaxHeight()
+            Modifier.width(360.dp).fillMaxHeight()
         } else {
             Modifier.fillMaxWidth()
         })
@@ -1537,125 +1579,130 @@ private fun ControlsPanel(
             Column(
                 Modifier
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-                    .navigationBarsPadding(),
+                    .navigationBarsPadding()
+                    .padding(start = 22.dp, end = 14.dp, top = 14.dp, bottom = 22.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            title,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.6f),
-                        )
-                    }
-                    IconButton(onClick = onRestart) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Restart")
-                    }
-                    FilledIconButton(onClick = onPlay, modifier = Modifier.size(56.dp)) {
-                        Icon(
-                            Icons.Default.PlayArrow,
-                            contentDescription = "Play",
-                            modifier = Modifier.size(32.dp),
-                        )
-                    }
-                    IconButton(onClick = onExit) {
-                        Icon(Icons.Default.Close, contentDescription = "Exit")
-                    }
-                }
-                Timebar(
-                    fraction = positionFraction,
-                    totalSec = totalSec,
-                    sections = sections,
-                    onSeek = onSeek,
-                    onSeekFinished = onSeekFinished,
-                )
-                // Label and value share the slider's row: half the vertical cost
-                // of the old stacked label + slider blocks.
-                LabeledSlider(
-                    label = "Speed",
-                    value = "$wpm wpm",
-                    sliderValue = wpm.toFloat(),
-                    range = 40f..400f,
-                    onChange = { onWpmChange(it.roundToInt()) },
-                    onChangeFinished = onWpmChangeFinished,
-                )
-                LabeledSlider(
-                    label = "Size",
-                    value = "${fontSp.roundToInt()} sp",
-                    sliderValue = fontSp,
-                    range = 24f..72f,
-                    onChange = onFontChange,
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // Always shown, so follow voice is found without Settings:
-                    // with no model it starts the download.
-                    FilterChip(
-                        selected = followVoice,
-                        onClick = { onFollowVoice(!followVoice) },
-                        label = { Text(followLabel) },
-                    )
-                    if (commandsAvailable) {
-                        // Standalone single-word commands for classic scrolling.
-                        FilterChip(
-                            selected = voiceCommands,
-                            onClick = { onVoiceCommands(!voiceCommands) },
-                            label = { Text("“$voiceCommandPhrase” by voice") },
-                        )
-                    }
-                    // One press flips the screen — no rotation-lock detour.
-                    FilterChip(
-                        selected = false,
-                        onClick = onFlipOrientation,
-                        label = { Text(if (landscape) "⟳ Portrait" else "⟳ Landscape") },
-                    )
-                    FilterChip(
-                        selected = margins.isSet,
-                        onClick = onEditFrame,
-                        label = {
-                            Text(
-                                if (margins.isSet) {
-                                    "Frame ${(margins.h * 100).roundToInt()}" +
-                                        " / ${(margins.v * 100).roundToInt()}%"
-                                } else "Frame"
-                            )
-                        },
-                    )
-                    FilterChip(
-                        selected = mirrorH,
-                        onClick = { onMirrorH(!mirrorH) },
-                        label = { Text("Mirror ↔") },
-                    )
-                    FilterChip(
-                        selected = mirrorV,
-                        onClick = { onMirrorV(!mirrorV) },
-                        label = { Text("Mirror ↕") },
-                    )
-                    FilterChip(
-                        selected = countdownSec != 0,
-                        onClick = onCountdownCycle,
-                        label = {
-                            Text(
-                                when (countdownSec) {
-                                    0 -> "Countdown off"
-                                    START_ON_VOICE -> "Start on voice"
-                                    else -> "Countdown $countdownSec s"
-                                },
-                            )
-                        },
-                    )
-                }
-                if (followNote != null) {
-                    Text(followNote, style = MaterialTheme.typography.bodySmall)
-                } else if (followVoice) {
                     Text(
-                        "Say “$followCommandPhrase” to go back one screen, then keep reading.",
-                        style = MaterialTheme.typography.bodySmall,
+                        title,
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = onExit) {
+                        Icon(MarkerIcons.Close, contentDescription = "Close", tint = Prompter.Text)
+                    }
+                }
+                Column(Modifier.padding(end = 8.dp)) {
+                    Timebar(
+                        fraction = positionFraction,
+                        totalSec = totalSec,
+                        sections = sections,
+                        onSeek = onSeek,
+                        onSeekFinished = onSeekFinished,
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SideButton(MarkerIcons.Restart, "Restart", onRestart, Modifier.weight(1f))
+                        Box(
+                            Modifier
+                                .size(68.dp)
+                                .clip(CircleShape)
+                                .background(Prompter.Hi)
+                                .clickable(role = Role.Button, onClickLabel = "Play", onClick = onPlay),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                MarkerIcons.Play,
+                                contentDescription = "Play",
+                                tint = Prompter.OnHi,
+                                modifier = Modifier.padding(start = 3.dp).size(28.dp),
+                            )
+                        }
+                        val countdown = when (countdownSec) {
+                            0 -> "Off"
+                            START_ON_VOICE -> "On voice"
+                            else -> "$countdownSec s"
+                        }
+                        SideButton(
+                            MarkerIcons.Timer,
+                            countdown,
+                            onCountdownCycle,
+                            Modifier.weight(1f),
+                            description = "Countdown: $countdown",
+                        )
+                    }
+                    PanelSlider(
+                        label = "Speed",
+                        value = "$wpm wpm",
+                        fraction = (wpm - 40) / 360f,
+                        onChange = { onWpmChange((40 + it * 360).roundToInt()) },
+                        onChangeFinished = onWpmChangeFinished,
+                    )
+                    PanelSlider(
+                        label = "Size",
+                        value = "${fontSp.roundToInt()}",
+                        fraction = (fontSp - 24f) / 48f,
+                        onChange = { onFontChange(24f + it * 48f) },
+                    )
+                }
+                Column(
+                    Modifier
+                        .padding(top = 16.dp, end = 8.dp)
+                        .fillMaxWidth()
+                        .drawBehind {
+                            drawLine(Prompter.Rule, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx())
+                        }
+                        .padding(top = 6.dp),
+                ) {
+                    // Always shown, so follow voice is found without Settings:
+                    // with no model, turning it on starts the download.
+                    VoiceRow(
+                        icon = MarkerIcons.Mic,
+                        label = "Follow voice",
+                        detail = followNote ?: if (followVoice) "Say “$followCommandPhrase” to go back one screen" else null,
+                        checked = followVoice,
+                        onChange = onFollowVoice,
+                    )
+                    if (followProgress != null) {
+                        Box(
+                            Modifier
+                                .padding(start = 38.dp, bottom = 6.dp)
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(Prompter.Track)
+                                .drawBehind {
+                                    drawRect(Prompter.Label, size = Size(size.width * followProgress.coerceIn(0f, 1f), size.height))
+                                },
+                        )
+                    }
+                    if (commandsAvailable) {
+                        // Standalone single-phrase commands for classic scrolling.
+                        VoiceRow(
+                            icon = null,
+                            label = "Voice commands",
+                            detail = "Say “$voiceCommandPhrase” to jump back",
+                            checked = voiceCommands,
+                            onChange = onVoiceCommands,
+                        )
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp, end = 8.dp)) {
+                    Tile(MarkerIcons.Mirror, "Mirror", mirrorH, { onMirrorH(!mirrorH) }, Modifier.weight(1f))
+                    Tile(MarkerIcons.Flip, "Flip", mirrorV, { onMirrorV(!mirrorV) }, Modifier.weight(1f))
+                    Tile(MarkerIcons.Frame, "Frame", margins.isSet, onEditFrame, Modifier.weight(1f))
+                    // One press flips the screen, whatever the rotation lock says.
+                    Tile(
+                        MarkerIcons.Rotate,
+                        "Rotate",
+                        on = false,
+                        onClick = onFlipOrientation,
+                        modifier = Modifier.weight(1f),
+                        description = if (landscape) "Rotate to portrait" else "Rotate to landscape",
                     )
                 }
             }
@@ -1664,33 +1711,199 @@ private fun ControlsPanel(
 }
 
 @Composable
-private fun LabeledSlider(
+private fun SideButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    description: String = label,
+) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Column(
+            Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .clickable(role = Role.Button, onClickLabel = description, onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(icon, contentDescription = null, tint = Prompter.Label, modifier = Modifier.size(24.dp))
+            Text(label, style = MaterialTheme.typography.bodySmall, color = Prompter.Label, modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+}
+
+@Composable
+private fun PanelSlider(
     label: String,
     value: String,
-    sliderValue: Float,
-    range: ClosedFloatingPointRange<Float>,
+    fraction: Float,
     onChange: (Float) -> Unit,
-    onChangeFinished: (() -> Unit)? = null,
+    onChangeFinished: () -> Unit = {},
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.width(44.dp),
-        )
-        Slider(
-            value = sliderValue,
-            onValueChange = onChange,
-            onValueChangeFinished = onChangeFinished,
-            valueRange = range,
+    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(62.dp))
+        TrackBar(
+            fraction = fraction,
+            onChange = onChange,
+            onChangeFinished = onChangeFinished,
+            description = label,
             modifier = Modifier.weight(1f),
         )
         Text(
             value,
             style = MaterialTheme.typography.labelMedium,
+            color = Prompter.Mute,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(56.dp),
+            modifier = Modifier.width(74.dp),
         )
+    }
+}
+
+@Composable
+private fun VoiceRow(
+    icon: ImageVector?,
+    label: String,
+    detail: String?,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = 56.dp)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(38.dp)) {
+            if (icon != null) Icon(icon, contentDescription = null, tint = Prompter.Label, modifier = Modifier.size(22.dp))
+        }
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(label, style = MaterialTheme.typography.titleMedium)
+            if (detail != null) {
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = Prompter.Mute)
+            }
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = Prompter.Text,
+                checkedThumbColor = Prompter.Panel,
+                checkedBorderColor = Color.Transparent,
+                uncheckedTrackColor = Prompter.Track,
+                uncheckedThumbColor = Prompter.Mute,
+                uncheckedBorderColor = Color.Transparent,
+            ),
+        )
+    }
+}
+
+/** A rig setting as a tile; a lit tile is on. */
+@Composable
+private fun Tile(
+    icon: ImageVector,
+    label: String,
+    on: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    description: String = label,
+) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .toggleable(value = on, role = Role.Button, onValueChange = { onClick() })
+            .semantics { contentDescription = description }
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(52.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(if (on) Prompter.Text else Prompter.Tile),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = if (on) Prompter.Panel else Prompter.Text, modifier = Modifier.size(24.dp))
+        }
+        Text(label, style = MaterialTheme.typography.bodySmall, color = Prompter.Label, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+/**
+ * A track with a round thumb, tappable and draggable; reports 0..1. Shared by
+ * the timebar and the panel's sliders.
+ */
+@Composable
+private fun TrackBar(
+    fraction: Float,
+    onChange: (Float) -> Unit,
+    onChangeFinished: () -> Unit,
+    description: String,
+    modifier: Modifier = Modifier,
+    ticks: List<Float> = emptyList(),
+    active: Boolean = false,
+) {
+    val change by rememberUpdatedState(onChange)
+    val finish by rememberUpdatedState(onChangeFinished)
+    val shown = fraction.coerceIn(0f, 1f)
+    val thumbRadius = 9.dp
+    Canvas(
+        modifier
+            .fillMaxWidth()
+            .height(32.dp)
+            .semantics {
+                contentDescription = description
+                progressBarRangeInfo = ProgressBarRangeInfo(shown, 0f..1f)
+                setProgress { target ->
+                    change(target.coerceIn(0f, 1f))
+                    finish()
+                    true
+                }
+            }
+            .pointerInput(Unit) {
+                val inset = thumbRadius.toPx()
+                fun at(x: Float) =
+                    ((x - inset) / (size.width - 2 * inset).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                detectTapGestures { offset ->
+                    change(at(offset.x))
+                    finish()
+                }
+            }
+            .pointerInput(Unit) {
+                val inset = thumbRadius.toPx()
+                fun at(x: Float) =
+                    ((x - inset) / (size.width - 2 * inset).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                detectHorizontalDragGestures(
+                    onDragStart = { offset -> change(at(offset.x)) },
+                    onDragEnd = { finish() },
+                    onDragCancel = { finish() },
+                ) { c, _ ->
+                    c.consume()
+                    change(at(c.position.x))
+                }
+            },
+    ) {
+        val inset = thumbRadius.toPx()
+        val y = size.height / 2
+        val width = size.width - 2 * inset
+        val x = inset + width * shown
+        val stroke = 4.dp.toPx()
+        drawLine(Prompter.Track, Offset(inset, y), Offset(size.width - inset, y), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(Prompter.Label, Offset(inset, y), Offset(x, y), strokeWidth = stroke, cap = StrokeCap.Round)
+        // Section starts; a tick at 0 would only repeat the track's end.
+        ticks.forEach { f ->
+            if (f <= 0.001f) return@forEach
+            val tx = inset + width * f
+            drawLine(
+                if (f <= shown) Prompter.Panel else Prompter.Tick,
+                Offset(tx, y - 5.dp.toPx()),
+                Offset(tx, y + 5.dp.toPx()),
+                strokeWidth = 2.dp.toPx(),
+                cap = StrokeCap.Round,
+            )
+        }
+        drawCircle(Prompter.Text, radius = if (active) inset * 1.2f else inset, center = Offset(x, y))
     }
 }
 
@@ -1710,7 +1923,7 @@ private fun BoxScope.FrameEditor(
     onReset: () -> Unit,
     onDone: () -> Unit,
 ) {
-    val accent = Color(0xFFFFC24B)
+    val accent = Prompter.Hi
     val grab = 48.dp
 
     Canvas(Modifier.fillMaxSize()) {
@@ -1786,25 +1999,25 @@ private fun BoxScope.FrameEditor(
     ) { Grip(accent, tall = false) }
 
     Surface(
-        color = Color(0xF2161616),
-        contentColor = Color.White,
-        shape = RoundedCornerShape(16.dp),
+        color = Prompter.Panel,
+        contentColor = Prompter.Text,
+        shape = RoundedCornerShape(20.dp),
         modifier = Modifier
             .align(Alignment.TopStart)
             .statusBarsPadding()
             .padding(12.dp),
     ) {
         Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 4.dp)) {
-            Text("Drag an edge to fit the glass", style = MaterialTheme.typography.labelLarge)
+            Text("Drag an edge to fit the glass", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Margins ${(margins.h * 100).roundToInt()} % side · " +
+                "Margins ${(margins.h * 100).roundToInt()} % side, " +
                     "${(margins.v * 100).roundToInt()} % top",
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.6f),
+                color = Prompter.Mute,
             )
             Row {
-                TextButton(onClick = onReset) { Text("Reset") }
-                TextButton(onClick = onDone) { Text("Done") }
+                TextButton(onClick = onReset) { Text("Reset", style = MaterialTheme.typography.titleSmall, color = Prompter.Label) }
+                TextButton(onClick = onDone) { Text("Done", style = MaterialTheme.typography.titleSmall, color = Prompter.Text) }
             }
         }
     }
@@ -1837,106 +2050,36 @@ private fun Timebar(
 ) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     val shown = (dragging ?: fraction).coerceIn(0f, 1f)
-    val seek by rememberUpdatedState(onSeek)
-    val finish by rememberUpdatedState(onSeekFinished)
-    val accent = Color(0xFFFFC24B)
     val section = sections.lastOrNull { it.second <= shown + 1e-4f }?.first
-    val thumbRadius = 7.dp
 
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                formatTime((shown * totalSec).roundToInt()),
-                style = MaterialTheme.typography.labelMedium,
-            )
+            Text(formatTime((shown * totalSec).roundToInt()), style = MaterialTheme.typography.labelMedium)
             Text(
                 section.orEmpty(),
                 style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.6f),
+                color = Prompter.Mute,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             )
-            Text(
-                formatTime(totalSec),
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.6f),
-            )
+            Text(formatTime(totalSec), style = MaterialTheme.typography.labelMedium)
         }
-        Canvas(
-            Modifier
-                .fillMaxWidth()
-                .height(28.dp)
-                .semantics {
-                    progressBarRangeInfo = ProgressBarRangeInfo(shown, 0f..1f)
-                    setProgress { target ->
-                        seek(target)
-                        finish()
-                        true
-                    }
-                }
-                .pointerInput(Unit) {
-                    val inset = thumbRadius.toPx()
-                    fun at(x: Float) =
-                        ((x - inset) / (size.width - 2 * inset).coerceAtLeast(1f)).coerceIn(0f, 1f)
-                    detectTapGestures { offset ->
-                        seek(at(offset.x))
-                        finish()
-                    }
-                }
-                .pointerInput(Unit) {
-                    val inset = thumbRadius.toPx()
-                    fun at(x: Float) =
-                        ((x - inset) / (size.width - 2 * inset).coerceAtLeast(1f)).coerceIn(0f, 1f)
-                    detectHorizontalDragGestures(
-                        onDragStart = { offset ->
-                            dragging = at(offset.x)
-                            seek(at(offset.x))
-                        },
-                        onDragEnd = {
-                            dragging = null
-                            finish()
-                        },
-                        onDragCancel = {
-                            dragging = null
-                            finish()
-                        },
-                    ) { change, _ ->
-                        change.consume()
-                        val f = at(change.position.x)
-                        dragging = f
-                        seek(f)
-                    }
-                },
-        ) {
-            val inset = thumbRadius.toPx()
-            val y = size.height / 2
-            val width = size.width - 2 * inset
-            val x = inset + width * shown
-            val stroke = 4.dp.toPx()
-            drawLine(
-                Color.White.copy(alpha = 0.18f),
-                Offset(inset, y),
-                Offset(size.width - inset, y),
-                strokeWidth = stroke,
-                cap = StrokeCap.Round,
-            )
-            drawLine(accent, Offset(inset, y), Offset(x, y), strokeWidth = stroke, cap = StrokeCap.Round)
-            // Section starts; a tick at 0 would only repeat the track's end.
-            sections.forEach { (_, f) ->
-                if (f <= 0.001f) return@forEach
-                val tx = inset + width * f
-                drawLine(
-                    Color.White.copy(alpha = if (f <= shown) 0.9f else 0.5f),
-                    Offset(tx, y - 6.dp.toPx()),
-                    Offset(tx, y + 6.dp.toPx()),
-                    strokeWidth = 2.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-            }
-            drawCircle(accent, radius = if (dragging != null) inset * 1.25f else inset, center = Offset(x, y))
-        }
+        TrackBar(
+            fraction = shown,
+            onChange = {
+                dragging = it
+                onSeek(it)
+            },
+            onChangeFinished = {
+                dragging = null
+                onSeekFinished()
+            },
+            description = "Position",
+            ticks = sections.map { it.second },
+            active = dragging != null,
+        )
     }
 }
 

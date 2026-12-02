@@ -2,31 +2,35 @@ package dev.metzook.teleprompter.ui.onboarding
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -38,9 +42,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import dev.metzook.teleprompter.R
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import dev.metzook.teleprompter.asr.AsrModel
 import dev.metzook.teleprompter.asr.AsrModels
 import dev.metzook.teleprompter.asr.ModelDownloads
@@ -48,16 +54,18 @@ import dev.metzook.teleprompter.asr.ModelStatus
 import dev.metzook.teleprompter.settings.PrompterSettings
 import dev.metzook.teleprompter.settings.SettingsRepository
 import dev.metzook.teleprompter.ui.components.Block
-import dev.metzook.teleprompter.ui.components.ChoiceRow
+import dev.metzook.teleprompter.ui.components.DownloadLine
 import dev.metzook.teleprompter.ui.components.Headline
 import dev.metzook.teleprompter.ui.components.InlineAction
 import dev.metzook.teleprompter.ui.components.Line
+import dev.metzook.teleprompter.ui.components.OptionPanel
 import dev.metzook.teleprompter.ui.components.PrimaryAction
-import dev.metzook.teleprompter.ui.components.Progress
 import dev.metzook.teleprompter.ui.components.SecondaryAction
 import dev.metzook.teleprompter.ui.components.Spacing
 import dev.metzook.teleprompter.ui.components.StepBars
 import dev.metzook.teleprompter.ui.components.Tone
+import dev.metzook.teleprompter.ui.components.scriptSources
+import dev.metzook.teleprompter.ui.theme.Marker
 import dev.metzook.teleprompter.ui.voice.MIC_REASON
 import dev.metzook.teleprompter.ui.voice.describe
 import dev.metzook.teleprompter.ui.voice.describeInline
@@ -171,125 +179,180 @@ fun OnboardingScreen(
 
     BackHandler(enabled = index > 0) { go(steps[index - 1]) }
 
-    // Surface: sets the background and the content colour icons and text inherit.
-    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .safeDrawingPadding(),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (index > 0) {
-                IconButton(onClick = { go(steps[index - 1]) }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                }
-            } else {
-                Spacer(Modifier.width(48.dp))
-            }
-            StepBars(steps.size, index, Modifier.weight(1f).padding(start = 8.dp))
-            SecondaryAction(if (firstRun) "Skip" else "Close", onClick = { finish(SetupExit.Close) })
-        }
+    val c = Marker.colors
+    val welcome = step == Step.Welcome
 
-        AnimatedContent(
-            targetState = step,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
-            label = "step",
-            modifier = Modifier.weight(1f),
-        ) { s ->
+    // The welcome field is yellow up to the top edge: dark status-bar icons
+    // over it in both themes, the theme's own choice back afterwards.
+    val activity = LocalActivity.current
+    val view = LocalView.current
+    // Keyed on the theme too: the theme re-applies its own bar colours when the
+    // system switches light/dark, and this has to run after it.
+    DisposableEffect(welcome, c.dark, activity) {
+        val bars = activity?.window?.let { WindowCompat.getInsetsController(it, view) }
+        if (welcome) bars?.isAppearanceLightStatusBars = true
+        onDispose { bars?.isAppearanceLightStatusBars = !c.dark }
+    }
+
+    Surface(color = c.bg, contentColor = c.fg, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            AnimatedContent(
+                targetState = step,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "step",
+                modifier = Modifier.weight(1f),
+            ) { s ->
+                if (s == Step.Welcome) {
+                    WelcomeStep(onSkip = { finish(SetupExit.Close) })
+                    return@AnimatedContent
+                }
+                Column(Modifier.fillMaxSize()) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .heightIn(min = 64.dp)
+                            .padding(start = Spacing.screen, end = 10.dp, top = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        StepBars(steps.size, steps.indexOf(s), Modifier.weight(1f))
+                        SecondaryAction(if (firstRun) "Skip" else "Close", onClick = { finish(SetupExit.Close) })
+                    }
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = Spacing.screen)
+                            .padding(top = 22.dp, bottom = 16.dp),
+                    ) {
+                        when (s) {
+                            Step.Welcome -> {}
+                            Step.Languages -> LanguagesStep(
+                                chosen = chosen,
+                                statusOf = ::statusOf,
+                                offline = downloads.network() == dev.metzook.teleprompter.asr.NetworkKind.NONE,
+                                onToggle = { lang ->
+                                    chosenCsv = (if (lang in chosen) chosen - lang else chosen + lang).joinToString(",")
+                                },
+                            )
+                            Step.Demo -> DemoStep(
+                                model = demoModel?.takeIf { statusOf(it) != ModelStatus.Absent },
+                                status = demoModel?.let(::statusOf) ?: ModelStatus.Absent,
+                                followOn = settings.followVoice && micGranted,
+                                micAnswered = micAnswered,
+                                micGranted = micGranted,
+                                micBlocked = mic.blocked,
+                                onRetry = { demoModel?.let { startDownloads(listOf(it)) } },
+                                onAllowMic = { mic.request(withReason = false) },
+                                onTurnOn = {
+                                    scope.launch {
+                                        settingsRepo.setVoiceCommands(false)
+                                        settingsRepo.setFollowVoice(true)
+                                    }
+                                },
+                                onOpenSettings = mic::openAppSettings,
+                            )
+                            Step.Scripts -> ScriptsStep(
+                                onWrite = { finish(SetupExit.NewScript) },
+                                onFolder = { pickFolder.launch(null) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // One main action; its label follows the step's live state.
             Column(
                 Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = Spacing.screen, vertical = 16.dp),
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(start = Spacing.screen, end = Spacing.screen, bottom = 18.dp, top = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                when (s) {
-                    Step.Welcome -> WelcomeStep()
-                    Step.Languages -> LanguagesStep(
-                        chosen = chosen,
-                        statusOf = ::statusOf,
-                        offline = downloads.network() == dev.metzook.teleprompter.asr.NetworkKind.NONE,
-                        onToggle = { lang ->
-                            chosenCsv = (if (lang in chosen) chosen - lang else chosen + lang).joinToString(",")
-                        },
-                    )
-                    Step.Demo -> DemoStep(
-                        model = demoModel?.takeIf { statusOf(it) != ModelStatus.Absent },
-                        status = demoModel?.let(::statusOf) ?: ModelStatus.Absent,
-                        followOn = settings.followVoice && micGranted,
-                        micAnswered = micAnswered,
-                        micGranted = micGranted,
-                        micBlocked = mic.blocked,
-                        onRetry = { demoModel?.let { startDownloads(listOf(it)) } },
-                        onAllowMic = { mic.request(withReason = false) },
-                        onTurnOn = {
-                            scope.launch {
-                                settingsRepo.setVoiceCommands(false)
-                                settingsRepo.setFollowVoice(true)
-                            }
-                        },
-                        onOpenSettings = mic::openAppSettings,
-                    )
-                    Step.Scripts -> ScriptsStep(
-                        onWrite = { finish(SetupExit.NewScript) },
-                        onFolder = { pickFolder.launch(null) },
-                    )
+                when (step) {
+                    Step.Welcome -> PrimaryAction("Start", onClick = { go(Step.Languages) })
+                    Step.Languages -> {
+                        val toFetch = AsrModels.ALL.filter {
+                            it.lang in chosen && statusOf(it).let { st -> st is ModelStatus.Absent || st is ModelStatus.Failed }
+                        }
+                        if (toFetch.isNotEmpty()) {
+                            PrimaryAction("Download", onClick = { startDownloads(toFetch) })
+                            SecondaryAction("Not now", onClick = { go(Step.Demo) })
+                        } else {
+                            PrimaryAction("Next", onClick = { go(Step.Demo) })
+                        }
+                    }
+                    Step.Demo -> {
+                        val openDemo = {
+                            demoOpened = true
+                            onOpenScript(store.ensureDemo(demoLang))
+                        }
+                        if (!demoOpened) {
+                            PrimaryAction("Open the demo", onClick = openDemo)
+                            SecondaryAction("Next", onClick = { go(Step.Scripts) })
+                        } else {
+                            PrimaryAction("Next", onClick = { go(Step.Scripts) })
+                            SecondaryAction("Open the demo again", onClick = openDemo)
+                        }
+                    }
+                    // The rows above are the actions here; leaving is the quiet one.
+                    Step.Scripts -> SecondaryAction("Done", onClick = { finish(SetupExit.Close) })
                 }
             }
         }
-
-        // One main action; its label follows the step's live state.
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            when (step) {
-                Step.Welcome -> PrimaryAction("Start", onClick = { go(Step.Languages) })
-                Step.Languages -> {
-                    val toFetch = AsrModels.ALL.filter {
-                        it.lang in chosen && statusOf(it).let { st -> st is ModelStatus.Absent || st is ModelStatus.Failed }
-                    }
-                    if (toFetch.isNotEmpty()) {
-                        PrimaryAction("Download", onClick = { startDownloads(toFetch) })
-                        SecondaryAction("Later", onClick = { go(Step.Demo) })
-                    } else {
-                        PrimaryAction("Next", onClick = { go(Step.Demo) })
-                    }
-                }
-                Step.Demo -> {
-                    val openDemo = {
-                        demoOpened = true
-                        onOpenScript(store.ensureDemo(demoLang))
-                    }
-                    if (!demoOpened) {
-                        PrimaryAction("Open the demo", onClick = openDemo)
-                        SecondaryAction("Next", onClick = { go(Step.Scripts) })
-                    } else {
-                        PrimaryAction("Next", onClick = { go(Step.Scripts) })
-                        SecondaryAction("Open the demo again", onClick = openDemo)
-                    }
-                }
-                Step.Scripts -> PrimaryAction("Done", onClick = { finish(SetupExit.Close) })
-            }
-        }
-    }
     }
 }
 
+/** One yellow field with the name and its kana, then what the app does. */
 @Composable
-private fun WelcomeStep() {
-    Spacer(Modifier.height(48.dp))
-    Text(
-        stringResource(R.string.app_name),
-        style = MaterialTheme.typography.displaySmall,
-        color = MaterialTheme.colorScheme.primary,
-    )
-    Spacer(Modifier.height(Spacing.block))
-    Line("Scrolls at the pace you speak.", tone = Tone.Normal)
-    Line("Holds still while you improvise.", tone = Tone.Normal)
-    Line("Speech recognition runs on the phone.", tone = Tone.Normal)
+private fun WelcomeStep(onSkip: () -> Unit) {
+    val c = Marker.colors
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val fieldHeight = maxHeight * 0.5f
+        Column(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(fieldHeight)
+                    .background(c.hi),
+            ) {
+                TextButton(
+                    onClick = onSkip,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(top = 10.dp, end = 10.dp),
+                ) { Text("Skip", style = MaterialTheme.typography.labelLarge, color = c.onHi) }
+                Column(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = Spacing.screen, bottom = 34.dp),
+                ) {
+                    Text("perapera", style = MaterialTheme.typography.displayLarge, color = c.onHi)
+                    Text(
+                        "ぺらぺら",
+                        style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 0.2.em),
+                        color = c.onHi,
+                        modifier = Modifier.padding(top = 14.dp),
+                    )
+                }
+            }
+            Column(
+                Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = Spacing.screen)
+                    .padding(top = 30.dp),
+            ) {
+                Headline("Read out loud.\nThe text keeps up.", Modifier.padding(bottom = 0.dp))
+                Line(
+                    "It waits while you improvise and catches up when you return. " +
+                        "Speech recognition runs on the phone, with no account.",
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -299,27 +362,46 @@ private fun LanguagesStep(
     offline: Boolean,
     onToggle: (String) -> Unit,
 ) {
-    Headline("Which languages are your scripts in?")
-    // Français first, as listed in AsrModels; each row shows what it costs.
-    for (m in AsrModels.ALL.sortedByDescending { it.lang == "fr" }) {
-        val status = statusOf(m)
-        val installed = status == ModelStatus.Installed
-        ChoiceRow(
-            title = m.languageName,
-            checked = installed || m.lang in chosen,
-            enabled = !installed,
-            trailing = when (status) {
-                ModelStatus.Absent -> m.sizeLabel
-                is ModelStatus.Downloading -> "${(status.progress.fraction * 100).toInt()} %"
-                ModelStatus.Installed -> "Installed"
-                else -> status.describe()
-            },
-            onClick = { onToggle(m.lang) },
+    Headline("Which language do you record in?")
+    // Français first, as listed in AsrModels; each bubble shows what it costs.
+    // Staggered left, right, left… like two people talking.
+    Box(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            AsrModels.ALL.sortedByDescending { it.lang == "fr" }.forEachIndexed { i, m ->
+                val status = statusOf(m)
+                val installed = status == ModelStatus.Installed
+                Box(Modifier.fillMaxWidth(), contentAlignment = if (i % 2 == 0) Alignment.CenterStart else Alignment.CenterEnd) {
+                    LanguageBubble(
+                        greeting = greetingFor(m.lang, m.languageName),
+                        name = m.languageName,
+                        detail = when (status) {
+                            ModelStatus.Absent -> m.sizeLabel
+                            is ModelStatus.Downloading -> "${(status.progress.fraction * 100).toInt()} %"
+                            ModelStatus.Installed -> "Installed"
+                            else -> status.describe()
+                        },
+                        selected = installed || m.lang in chosen,
+                        reply = i % 2 == 1,
+                        enabled = !installed,
+                        onToggle = { onToggle(m.lang) },
+                        modifier = Modifier.fillMaxWidth(0.87f),
+                    )
+                }
+            }
+        }
+    }
+    Line(
+        "Pick both if you record in both. The download runs in the background.",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(top = 14.dp),
+    )
+    if (offline) {
+        Line(
+            "No connection. The download starts when you're back online.",
+            tone = Tone.Normal,
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
-    Spacer(Modifier.height(Spacing.line))
-    Line("Each speech model downloads once. Follow voice then works offline.")
-    if (offline) Line("No connection. The download starts when you're back online.", tone = Tone.Normal)
 }
 
 @Composable
@@ -335,21 +417,26 @@ private fun DemoStep(
     onTurnOn: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    Headline("The demo script teaches the app while you read it aloud.")
+    Headline("Read the demo aloud to learn the app.")
     if (model == null) return
+    Spacer(Modifier.height(8.dp))
     Block {
         when (status) {
             is ModelStatus.Downloading -> {
-                Line("${model.languageName} speech model · ${status.describeInline()}", tone = Tone.Normal)
-                Progress(status.progress.fraction)
+                DownloadLine(
+                    "${model.languageName} speech model",
+                    "${(status.progress.fraction * 100).toInt()} %",
+                    status.progress.fraction,
+                )
                 Line("Open the demo now. It scrolls at a set speed until the model is ready.")
             }
-            is ModelStatus.Waiting -> {
-                Line("${model.languageName} speech model · ${status.describeInline()}", tone = Tone.Normal)
-                Progress(null)
-            }
+            is ModelStatus.Waiting -> DownloadLine(
+                "${model.languageName} speech model",
+                status.describeInline(),
+                null,
+            )
             is ModelStatus.Failed -> {
-                Line("${model.languageName} speech model · download failed", tone = Tone.Error)
+                Line("${model.languageName} speech model: download failed", tone = Tone.Error)
                 InlineAction("Retry", onClick = onRetry)
             }
             ModelStatus.Installed -> when {
@@ -364,7 +451,7 @@ private fun DemoStep(
                     InlineAction("Turn on follow voice", onClick = onAllowMic)
                 }
                 else -> {
-                    Line(MIC_REASON, tone = Tone.Normal)
+                    Line(MIC_REASON)
                     InlineAction("Turn on follow voice", onClick = onAllowMic)
                 }
             }
@@ -375,10 +462,8 @@ private fun DemoStep(
 
 @Composable
 private fun ScriptsStep(onWrite: () -> Unit, onFolder: () -> Unit) {
-    Headline("Where are your scripts?")
+    Headline("Add a script")
     // Each route ends setup and lands where the script will be. Paste, share
-    // and file import (docs/onboarding-research.md R4) join this list as
-    // more rows; nothing else in the step changes.
-    ChoiceRow("Write one here", onClick = onWrite)
-    ChoiceRow("In an Obsidian or notes folder", onClick = onFolder)
+    // and file import (docs/onboarding-research.md R4) join scriptSources().
+    OptionPanel(scriptSources(onLinkFolder = onFolder, onWrite = onWrite))
 }

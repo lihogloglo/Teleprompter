@@ -13,8 +13,9 @@ import dev.metzook.teleprompter.vault.ParsedScript
 import dev.metzook.teleprompter.vault.toDisplaySegments
 
 private val StageColor = Color(0xFF8F8F8F)
-private val AccentColor = Color(0xFFFFC24B)
-private val HighlightBackground = Color(0x40FFC24B)
+/** Headings are grey and smaller: the reading surface carries no colour but the eyeline. */
+private val HeadingColor = Color(0xFF7A7A7A)
+private val HighlightBackground = Color(0x40FFE14A)
 
 /**
  * Maps the parsed script to prompter-styled text (rendering rules in SPEC §4.2).
@@ -31,16 +32,16 @@ fun ParsedScript.toAnnotatedString(): AnnotatedString = buildAnnotatedString {
         when (seg.kind) {
             ParaKind.RULE -> withStyle(SpanStyle(color = StageColor)) { append(seg.text) }
             ParaKind.HEADING -> {
-                // Barely above body size: the accent colour and weight mark a
-                // heading. A big heading could fill the screen below the
-                // eyeline and hide the next words to read (device report).
+                // Below body size, grey and semibold: a heading labels what
+                // follows and is never read aloud. A big heading could fill
+                // the screen below the eyeline and hide the next words to read
+                // (device report).
                 val size = when (seg.level) {
-                    1 -> 1.15f
-                    2 -> 1.08f
-                    else -> 1f
+                    1 -> 0.8f
+                    else -> 0.72f
                 }.em
                 withStyle(
-                    SpanStyle(fontSize = size, fontWeight = FontWeight.Bold, color = AccentColor),
+                    SpanStyle(fontSize = size, fontWeight = FontWeight.SemiBold, color = HeadingColor),
                 ) {
                     append(seg.text)
                 }

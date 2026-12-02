@@ -81,6 +81,15 @@ class AsrEngine(
     )
     val events: SharedFlow<AsrEvent> = _events
 
+    private val _level = MutableStateFlow(0f)
+
+    /**
+     * Mic loudness per 100 ms chunk, 0..1 over [LEVEL_FLOOR_DB]..[LEVEL_CEIL_DB]
+     * dBFS (RMS). Display only: the listening light. Smoothing is the
+     * viewer's job; this is the raw chunk level.
+     */
+    val level: StateFlow<Float> = _level
+
     @Volatile
     private var running = false
     private var thread: Thread? = null
@@ -193,7 +202,13 @@ class AsrEngine(
                 val n = record.read(shorts, 0, CHUNK)
                 if (n == 0) continue
                 if (n < 0) return false // record is dead; reopen it
-                for (i in 0 until n) floats[i] = shorts[i] / 32768f
+                var sumSq = 0.0
+                for (i in 0 until n) {
+                    val v = shorts[i] / 32768f
+                    floats[i] = v
+                    sumSq += v * v
+                }
+                _level.value = levelOf(sumSq, n)
                 val t0 = System.nanoTime()
                 stream.acceptWaveform(if (n == CHUNK) floats else floats.copyOf(n), SAMPLE_RATE)
                 while (recognizer.isReady(stream)) recognizer.decode(stream)
@@ -289,10 +304,22 @@ class AsrEngine(
             stream.release()
             recognizer.release()
             _state.value = AsrState()
+            _level.value = 0f
         }
     }
 
     companion object {
+        /** Quiet room at reading distance: unlit. */
+        private const val LEVEL_FLOOR_DB = -60.0
+        /** Raised voice close to the phone: fully lit. */
+        private const val LEVEL_CEIL_DB = -20.0
+
+        private fun levelOf(sumSq: Double, n: Int): Float {
+            if (n <= 0 || sumSq <= 0.0) return 0f
+            val db = 10.0 * kotlin.math.log10(sumSq / n)
+            return ((db - LEVEL_FLOOR_DB) / (LEVEL_CEIL_DB - LEVEL_FLOOR_DB)).coerceIn(0.0, 1.0).toFloat()
+        }
+
         private const val SAMPLE_RATE = 16000
         private const val CHUNK = 1600 // 100 ms of audio per decode step
 

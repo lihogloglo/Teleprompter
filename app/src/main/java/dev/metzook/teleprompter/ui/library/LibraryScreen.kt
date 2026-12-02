@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 
 package dev.metzook.teleprompter.ui.library
 
@@ -6,7 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,29 +15,27 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.paddingFromBaseline
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -48,17 +47,31 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.metzook.teleprompter.settings.PrompterSettings
 import dev.metzook.teleprompter.settings.SettingsRepository
+import dev.metzook.teleprompter.ui.components.GroupLabel
+import dev.metzook.teleprompter.ui.components.HighlightedText
+import dev.metzook.teleprompter.ui.components.MarkerIcons
+import dev.metzook.teleprompter.ui.components.OptionPanel
+import dev.metzook.teleprompter.ui.components.PrimaryAction
+import dev.metzook.teleprompter.ui.components.SecondaryAction
+import dev.metzook.teleprompter.ui.components.Spacing
+import dev.metzook.teleprompter.ui.components.Wordmark
+import dev.metzook.teleprompter.ui.components.scriptSources
+import dev.metzook.teleprompter.ui.theme.Marker
 import dev.metzook.teleprompter.vault.ScriptMeta
 import dev.metzook.teleprompter.vault.ScriptRepository
 import dev.metzook.teleprompter.vault.VaultStore
 import java.text.DateFormat
 import java.util.Date
+import java.util.Locale
 import kotlin.math.ceil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -75,13 +88,14 @@ fun LibraryScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by settingsRepo.settings.collectAsState(initial = PrompterSettings())
+    val c = Marker.colors
 
     var locals by remember { mutableStateOf<List<ScriptMeta>?>(null) }
     var vaultScripts by remember { mutableStateOf<List<VaultStore.VaultScript>>(emptyList()) }
     var vaultError by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<ScriptMeta?>(null) }
-    var menuOpen by remember { mutableStateOf(false) }
     var refreshTick by remember { mutableIntStateOf(0) }
+    var refreshing by remember { mutableStateOf(false) }
 
     val pickVault = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
@@ -105,7 +119,7 @@ fun LibraryScreen(
             val uri = Uri.parse(uriString)
             // Show the last known listing instantly; the slow SAF walk runs
             // behind it and only replaces the list once it lands. The walk is
-            // skipped entirely when a recent one already ran (menu Refresh
+            // skipped entirely when a recent one already ran (pull to refresh
             // forces it via refreshTick).
             val cached = withContext(Dispatchers.IO) { repo.vault.cached(uri) }
             if (cached != null) {
@@ -125,110 +139,131 @@ fun LibraryScreen(
                 }
             }
         }
+        refreshing = false
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Scripts") },
-                actions = {
-                    IconButton(onClick = onSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings")
-                    }
-                    Box {
-                        IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "More")
+    Surface(color = c.bg, contentColor = c.fg, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 64.dp)
+                    .padding(start = Spacing.screen, end = 14.dp, top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Wordmark(Modifier.weight(1f))
+                IconButton(onClick = onSettings) {
+                    Icon(MarkerIcons.Gear, contentDescription = "Settings", tint = c.fg)
+                }
+            }
+
+            val localList = locals
+            when {
+                localList == null -> Spacer(Modifier.weight(1f))
+                localList.isEmpty() && settings.vaultUri == null -> EmptyLibrary(
+                    onLinkFolder = { pickVault.launch(null) },
+                    onWrite = { onEditLocal(null) },
+                    onOpenDemo = {
+                        scope.launch {
+                            val name = withContext(Dispatchers.IO) {
+                                repo.local.ensureDemo(Locale.getDefault().language)
+                            }
+                            onOpen(repo.localId(name))
                         }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Refresh") },
-                                onClick = {
-                                    menuOpen = false
-                                    refreshTick++
-                                },
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                else -> {
+                    val pull = rememberPullToRefreshState()
+                    PullToRefreshBox(
+                        isRefreshing = refreshing,
+                        onRefresh = {
+                            refreshing = true
+                            refreshTick++
+                        },
+                        state = pull,
+                        indicator = {
+                            PullToRefreshDefaults.Indicator(
+                                state = pull,
+                                isRefreshing = refreshing,
+                                containerColor = c.soft,
+                                color = c.fg,
+                                modifier = Modifier.align(Alignment.TopCenter),
                             )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (settings.vaultUri == null) "Connect Obsidian vault"
-                                        else "Change Obsidian vault",
-                                    )
-                                },
-                                onClick = {
-                                    menuOpen = false
-                                    pickVault.launch(null)
-                                },
-                            )
+                        },
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    ) {
+                        LazyColumn(
+                            Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp),
+                        ) {
+                            val last = settings.lastScriptId
                             if (settings.vaultUri != null) {
-                                DropdownMenuItem(
-                                    text = { Text("Disconnect vault") },
-                                    onClick = {
-                                        menuOpen = false
-                                        scope.launch { settingsRepo.setVaultUri(null) }
-                                    },
-                                )
+                                item(key = "header-vault") { ListLabel("Notes folder") }
+                                if (vaultScripts.isEmpty()) {
+                                    item(key = "vault-empty") {
+                                        Text(
+                                            if (vaultError) "Couldn't read the notes folder. Link it again in Settings."
+                                            else "No Markdown files in this folder.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = c.mute,
+                                            modifier = Modifier.padding(start = TimeColumn, end = Spacing.screen, top = 4.dp, bottom = 8.dp),
+                                        )
+                                    }
+                                }
+                                items(vaultScripts, key = { it.documentUri.toString() }) { v ->
+                                    val id = repo.vaultId(v.documentUri)
+                                    ScriptRow(
+                                        title = v.title,
+                                        minutes = null,
+                                        meta = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(v.modifiedAt)),
+                                        current = id == last,
+                                        onClick = { onOpen(id) },
+                                    )
+                                }
+                                if (localList.isNotEmpty()) item(key = "header-local") { ListLabel("On this phone") }
+                            }
+                            items(localList, key = { it.id }) { meta ->
+                                val id = repo.localId(meta.id)
+                                var menu by remember { mutableStateOf(false) }
+                                Box {
+                                    ScriptRow(
+                                        title = meta.title,
+                                        minutes = estimatedMinutes(meta.wordCount, settings.wpm),
+                                        meta = null,
+                                        current = id == last,
+                                        onClick = { onOpen(id) },
+                                        onLongClick = { menu = true },
+                                    )
+                                    DropdownMenu(
+                                        expanded = menu,
+                                        onDismissRequest = { menu = false },
+                                        offset = androidx.compose.ui.unit.DpOffset(TimeColumn, 0.dp),
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("Edit") },
+                                            leadingIcon = { Icon(MarkerIcons.Pen, null, Modifier.size(20.dp)) },
+                                            onClick = {
+                                                menu = false
+                                                onEditLocal(meta.id)
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Delete") },
+                                            leadingIcon = { Icon(MarkerIcons.Close, null, Modifier.size(20.dp)) },
+                                            onClick = {
+                                                menu = false
+                                                pendingDelete = meta
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
-                },
-            )
-        },
-        floatingActionButton = {
-            FloatingActionButton(onClick = { onEditLocal(null) }) {
-                Icon(Icons.Default.Add, contentDescription = "New script")
-            }
-        },
-    ) { padding ->
-        val localList = locals
-        if (localList == null) {
-            Box(Modifier.fillMaxSize().padding(padding))
-        } else if (localList.isEmpty() && vaultScripts.isEmpty()) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "No scripts yet.\nTap + to add one, or connect your\nObsidian vault from the ⋮ menu.",
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            LazyColumn(
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentPadding = PaddingValues(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (settings.vaultUri != null) {
-                    item(key = "header-vault") { SectionHeader("Obsidian vault") }
-                    if (vaultScripts.isEmpty()) {
-                        item(key = "vault-empty") {
-                            Text(
-                                if (vaultError) "Couldn't read the vault — try reconnecting it from the ⋮ menu."
-                                else "No .md files found in the selected folder.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 4.dp),
-                            )
-                        }
+                    Box(Modifier.padding(start = Spacing.screen, end = Spacing.screen, bottom = 18.dp, top = 6.dp)) {
+                        PrimaryAction("New script", onClick = { onEditLocal(null) }, icon = MarkerIcons.Plus)
                     }
-                    items(vaultScripts, key = { it.documentUri.toString() }) { v ->
-                        VaultRow(v, onClick = { onOpen(repo.vaultId(v.documentUri)) })
-                    }
-                    item(key = "header-local") { SectionHeader("My scripts") }
-                }
-                items(localList, key = { it.id }) { meta ->
-                    LocalRow(
-                        meta = meta,
-                        minutes = estimatedMinutes(meta.wordCount, settings.wpm),
-                        onClick = { onOpen(repo.localId(meta.id)) },
-                        onEdit = { onEditLocal(meta.id) },
-                        onDelete = { pendingDelete = meta },
-                    )
                 }
             }
         }
@@ -237,7 +272,7 @@ fun LibraryScreen(
     pendingDelete?.let { meta ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Delete “${meta.title}”?") },
+            title = { Text("Delete “${meta.title}”?", style = MaterialTheme.typography.titleLarge) },
             text = { Text("This can't be undone.") },
             confirmButton = {
                 TextButton(onClick = {
@@ -249,7 +284,7 @@ fun LibraryScreen(
                             repo.local.list()
                         }
                     }
-                }) { Text("Delete") }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
@@ -258,68 +293,106 @@ fun LibraryScreen(
     }
 }
 
+/** Width of the hanging reading-time column. */
+private val TimeColumn = 84.dp
+
 private fun estimatedMinutes(words: Int, wpm: Int): Int =
     ceil(words / wpm.coerceAtLeast(1).toDouble()).toInt().coerceAtLeast(1)
 
 @Composable
-private fun SectionHeader(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-    )
+private fun ListLabel(text: String) {
+    GroupLabel(text, Modifier.padding(start = TimeColumn - 4.dp))
 }
 
+/**
+ * Reading time hangs in the left column ("9 min"), since that is what you
+ * check before a take. The script the prompter last opened is highlighted.
+ */
 @Composable
-private fun VaultRow(script: VaultStore.VaultScript, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(
-                script.title,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                "Obsidian · ${DateFormat.getDateInstance(DateFormat.SHORT).format(Date(script.modifiedAt))}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+private fun ScriptRow(
+    title: String,
+    minutes: Int?,
+    meta: String?,
+    current: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+) {
+    val c = Marker.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(top = 12.dp, bottom = 12.dp, end = Spacing.screen),
+    ) {
+        Column(
+            Modifier.width(TimeColumn).padding(end = 16.dp).alignByBaseline(),
+            horizontalAlignment = Alignment.End,
+        ) {
+            if (minutes != null) {
+                Text(
+                    "$minutes",
+                    style = MaterialTheme.typography.displaySmall.copy(fontSize = 34.sp, lineHeight = 34.sp),
+                    color = c.fg,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.endAtBaseline(),
+                )
+                Text(
+                    "min",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.mute,
+                    modifier = Modifier.paddingFromBaseline(top = 17.dp),
+                )
+            }
+        }
+        Column(Modifier.weight(1f).alignByBaseline()) {
+            HighlightedText(title, MaterialTheme.typography.titleLarge, on = current, maxLines = 2)
+            if (meta != null) {
+                Text(
+                    meta,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = c.mute,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
         }
     }
 }
 
+/**
+ * Ends the layout at the text's baseline. Zen Maru carries Japanese-size
+ * ascent and descent, so a big Latin numeral would otherwise sit in a tall,
+ * mostly empty box; the label under it hangs from the baseline instead.
+ */
+private fun Modifier.endAtBaseline() = layout { measurable, constraints ->
+    val p = measurable.measure(constraints)
+    val baseline = p[FirstBaseline].takeIf { it != AlignmentLine.Unspecified } ?: p.height
+    layout(p.width, baseline, mapOf(FirstBaseline to baseline)) { p.place(0, 0) }
+}
+
+/** No scripts and no folder: the ways in, nothing else. */
 @Composable
-private fun LocalRow(
-    meta: ScriptMeta,
-    minutes: Int,
-    onClick: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
+private fun EmptyLibrary(
+    onLinkFolder: () -> Unit,
+    onWrite: () -> Unit,
+    onOpenDemo: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    meta.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "${meta.wordCount} words · ≈$minutes min",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = "Edit") }
-            IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = "Delete") }
+    Column(modifier.fillMaxWidth()) {
+        Spacer(Modifier.weight(0.6f))
+        Column(Modifier.padding(horizontal = Spacing.screen)) {
+            Text(
+                "Add a script",
+                style = MaterialTheme.typography.headlineLarge,
+                color = Marker.colors.fg,
+                modifier = Modifier.padding(bottom = 18.dp),
+            )
+            OptionPanel(scriptSources(onLinkFolder = onLinkFolder, onWrite = onWrite))
         }
+        Spacer(Modifier.weight(1f))
+        SecondaryAction(
+            "Open the demo script",
+            onClick = onOpenDemo,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 12.dp),
+        )
     }
 }

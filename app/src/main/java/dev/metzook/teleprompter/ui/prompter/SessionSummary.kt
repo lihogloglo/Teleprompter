@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,10 +27,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.metzook.teleprompter.follow.SessionStats
+import dev.metzook.teleprompter.ui.theme.Prompter
 import kotlin.math.roundToInt
 
-private val Accent = Color(0xFFFFC24B)
-private val Dim = Color.White.copy(alpha = 0.55f)
+private val Dim = Prompter.Mute
 
 /** End screen (SPEC §5.2.4): what the take looked like, at a glance. */
 @Composable
@@ -52,7 +53,7 @@ fun SessionSummary(
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Session", style = MaterialTheme.typography.titleLarge, color = Accent)
+            Text("Session", style = MaterialTheme.typography.titleLarge, color = Prompter.Text)
             Spacer(Modifier.height(20.dp))
 
             Row(verticalAlignment = Alignment.Bottom) {
@@ -104,10 +105,13 @@ fun SessionSummary(
             Spacer(Modifier.height(28.dp))
             Row {
                 TextButton(onClick = onDismiss) {
-                    Text("Back to script", color = Color.White.copy(alpha = 0.7f))
+                    Text("Back to script", style = MaterialTheme.typography.labelLarge, color = Prompter.Label)
                 }
                 Spacer(Modifier.width(16.dp))
-                Button(onClick = onExit) { Text("Done") }
+                Button(
+                    onClick = onExit,
+                    colors = ButtonDefaults.buttonColors(containerColor = Prompter.Hi, contentColor = Prompter.OnHi),
+                ) { Text("Done", style = MaterialTheme.typography.labelLarge) }
             }
         }
     }
@@ -116,7 +120,7 @@ fun SessionSummary(
 @Composable
 private fun BigStat(value: String, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.headlineMedium, color = Color.White)
+        Text(value, style = MaterialTheme.typography.headlineMedium, color = Prompter.Text)
         Text(label, style = MaterialTheme.typography.labelMedium, color = Dim)
     }
 }

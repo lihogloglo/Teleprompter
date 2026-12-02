@@ -187,7 +187,7 @@ mirror: false
   are set by dragging the frame edges ("Frame" chip, or any gesture/remote key mapped to
   *Adjust frame*), with the cropped-away area dimmed while adjusting.
 - **Eyeline indicator**: fixed reading band in the upper third (configurable position); the
-  anchor line is held inside it. Text outside the band optionally dimmed (focus gradient).
+  anchor line is held inside it. Read text above it is dimmed (focus gradient, shipped M5 s11).
 - Current position feedback: subtle — e.g., already-spoken text slightly dimmed. **No
   per-word karaoke highlighting** by default (distracting); available as a debug/practice option.
 - Typography: size, line height, letter spacing, margins, weight; all live-adjustable via
@@ -294,6 +294,40 @@ Scroll gestures are handled **outside the mirror layer**, in screen space, via a
 scrollable inside a negative-`scaleY` layer received flipped/garbled touch coordinates —
 vertical mirror broke flicking while horizontal (x-only) didn't. Input must never pass through
 a negative-scale transform.
+
+### 5.5 Look and feel: "Marker" (M5 slice 11)
+
+Chosen in `docs/design/round2/` (direction B). The app ships on Play as **Perapera**
+(ぺらぺら, "fluently"); the applicationId is unchanged.
+
+- **Palette.** Ink on white (light) or warm charcoal (dark, follows the system), soft tinted
+  panels instead of outlines, and one highlighter yellow (#FFE14A) for the single thing that
+  is on or selected on each screen. Yellow never colours body text. Tokens live in
+  `ui/theme/Theme.kt` (`Marker.colors`); Material colours are mapped from them.
+- **Type.** Zen Maru Gothic (500/700/900, subset to Latin + kana) for the interface;
+  Atkinson Hyperlegible Next for the prompter's reading text, which keeps 1/l/I and 0/O apart
+  at reading distance. Both SIL OFL, notices in `THIRD_PARTY_NOTICES.md`.
+- **Prompter.** Pure black with white text in both themes. Read text above the eyeline is
+  dimmed (focus gradient, short ramp so the line just above the eyeline is already dim). The
+  eyeline is a small yellow triangle in the left margin (grey when follow is frozen). A 2 dp
+  hairline at the top shows progress. While follow voice listens, ぺらぺら in the top corner
+  is the listening light: the kana fill yellow from the left with the mic level (RMS per
+  100 ms chunk in `AsrEngine`, −60…−20 dBFS → 0…1, smoothed per frame with a 60 ms attack and
+  450 ms release). Countdown digits sit on a scrim so they never collide with the script.
+- **Paused panel.** Dark in both themes: title and close, the timebar, Restart / yellow Play /
+  countdown cycle, Speed and Size sliders, Follow voice (with model status or download progress)
+  and Voice commands rows, then Mirror / Flip / Frame / Rotate tiles. Landscape: a 360 dp side
+  sheet.
+- **Library.** Wordmark and gear; each row has the reading time as a big number in a left
+  column and the title on the same baseline. The last-opened script (`lastScriptId`) gets the
+  highlighter. Long-press for Edit/Delete; pull to refresh the notes folder; one ink
+  "New script" pill. Empty library: "Add a script" with the add options from
+  `ui/components/ScriptSources.kt` (one entry per way in) and "Open the demo script".
+- **Setup.** Yellow welcome with the wordmark and ぺらぺら; the language step is two
+  hand-drawn speech bubbles ("Bonjour !" / "Hello!"), multi-select, with a ragged highlighter
+  swipe under each selected greeting; step dashes, ink pills, text "Not now" / "Skip".
+- **Settings.** Grouped soft panels (Prompter, Voice, Remotes and gestures, App), values on
+  the right, actions as bold text, switches in ink rather than yellow.
 
 ## 6. Quality-of-life features (brainstormed backlog)
 
@@ -636,6 +670,18 @@ Installs that predate it (a model, a vault or their own script) skip it. Every v
 asks for the microphone itself and a refusal leaves the classic prompter running; a stored
 voice mode no longer prompts on open. The Follow voice chip is always visible and downloads
 a missing model, with progress on the chip. The demo text matches the new flow. v0.9.7.
+**M5 slice 11 — the "Marker" look and the Perapera name** (2026-12-02, §5.5,
+`docs/design/round2/` direction B). Restyle only: no follow, matcher or download logic
+changed. New theme tokens and fonts (Zen Maru Gothic for the interface, Atkinson Hyperlegible
+Next for the reading text, both OFL). The prompter dims what was read above the eyeline, marks
+the eyeline with a yellow triangle and shows ぺらぺら as a listening light driven by a mic level
+the engine now reports (`AsrEngine.level`). The paused panel is rebuilt with every existing
+control. The library shows reading time in a left column and highlights the last-opened
+script; settings are grouped panels; setup has a yellow welcome and a speech-bubble language
+step. Dark mode everywhere, including system-bar icons when the theme switches at run time.
+Launcher label "Perapera". Checked on the emulator in light and dark; the listening light was
+checked only with a fixed fake level, since speech recognition can't run on the x86_64
+emulator.
 **To do — next feature: distance→size calculator** (§6.1 rungs 1–2, noted 2026-07-27). Then:
 appearance profiles, marker-log file export, MediaSession for AVRCP remotes, rehearsal mode.
 Battery/thermal over a 30+ min session still unmeasured (§9 risk).

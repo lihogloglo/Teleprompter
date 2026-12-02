@@ -9,7 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -71,7 +71,7 @@ fun TeleprompterApp() {
 
     TeleprompterTheme {
         if (startRoute == null) {
-            Box(Modifier.fillMaxSize().background(Color.Black))
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
             return@TeleprompterTheme
         }
         NavHost(navController = nav, startDestination = startRoute) {

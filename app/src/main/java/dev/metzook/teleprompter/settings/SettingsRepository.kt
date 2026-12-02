@@ -55,6 +55,8 @@ data class PrompterSettings(
         GestureSlot.entries.associateWith { it.default },
     /** First-run setup finished or skipped; it reopens from Settings. */
     val setupDone: Boolean = false,
+    /** Repository id of the script the prompter last opened; the library marks it. */
+    val lastScriptId: String? = null,
 )
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
@@ -78,6 +80,7 @@ class SettingsRepository(private val context: Context) {
     private val keyOrientation = stringPreferencesKey("orientation")
     private val keyMaxBrightness = booleanPreferencesKey("max_brightness")
     private val keySetupDone = booleanPreferencesKey("setup_done")
+    private val keyLastScript = stringPreferencesKey("last_script_id")
 
     private fun gestureKey(slot: GestureSlot) =
         stringPreferencesKey("gesture_${slot.name.lowercase()}")
@@ -113,6 +116,7 @@ class SettingsRepository(private val context: Context) {
                     ?: slot.default
             },
             setupDone = p[keySetupDone] ?: false,
+            lastScriptId = p[keyLastScript],
         )
     }
 
@@ -186,6 +190,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setSetupDone(value: Boolean) {
         context.dataStore.edit { it[keySetupDone] = value }
+    }
+
+    suspend fun setLastScriptId(value: String) {
+        context.dataStore.edit { it[keyLastScript] = value }
     }
 
     suspend fun setOrientation(value: ScreenOrientation) {
