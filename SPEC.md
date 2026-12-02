@@ -101,6 +101,10 @@ visible, never a silent failure to follow. Since v0.9.7 a script in a language t
 offered model uses only that language's models: with none installed, follow voice is off and
 its chip offers the download, instead of falling back to another language's model. Matching must be Unicode/diacritic-aware.
 
+Model downloads (v0.10.1): each model file is verified against the SHA-256 HuggingFace publishes
+(`X-Linked-ETag` on the redirect, so redirects are followed by hand). A mismatch discards the part
+and retries. Files without a published hash (tokens.txt) keep the size check.
+
 ## 4. Obsidian bridge
 
 ### 4.1 v1 — vault folder access
@@ -169,6 +173,20 @@ mirror: false
   LAN ("present this note now").
 - Write-back: session stats (takes, duration, stumble spots) appended to the note's
   frontmatter or a sidecar note.
+
+### 4.5 Import (v0.10.1)
+
+| Route | Behaviour |
+|---|---|
+| Paste | Clipboard text becomes a new local script, titled from its first line or heading. |
+| Share to Perapera | `ACTION_SEND` text/plain (EXTRA_SUBJECT is the title) or a .txt/.md/.docx stream. The script opens in the prompter. |
+| Import a file | SAF without CATEGORY_OPENABLE: .txt, .md, .docx, and Google Docs as virtual files (export .docx > text > Markdown > PDF text on Android 15+). |
+| Storage | Copied into ScriptStore as Markdown, never linked. Safe, unique file name. .docx keeps H1–H6, nested and numbered lists, bold and italic. `lang:` frontmatter only when Word tagged the language and the words are ambiguous. |
+
+"Paste" and "Import a file" are entries in `scriptSources()`, shown in the empty library, the
+last setup step and the New script sheet. A finished import ends setup and opens in the
+prompter. Google Docs via the Drive app is not yet checked on a device. Research:
+`docs/import-research.md`.
 
 ## 5. Prompter UI/UX
 
@@ -682,6 +700,12 @@ step. Dark mode everywhere, including system-bar icons when the theme switches a
 Launcher label "Perapera". Checked on the emulator in light and dark; the listening light was
 checked only with a fixed fake level, since speech recognition can't run on the x86_64
 emulator.
+
+**M5 slice 12 — import and verified downloads** (v0.10.1, 2026-12-02, §4.5, §3.4). Paste,
+share to Perapera, and Import a file (.txt, .md, .docx, Google Docs as SAF virtual files),
+converted in the pure-Kotlin `vault/importing/` package (docx design after mammoth, BSD-2, no
+code copied). Model files are SHA-256-checked against HuggingFace's `X-Linked-ETag`. 208 JVM
+tests. Checked on the emulator; Google Docs via the Drive app not yet checked on a device.
 **To do — next feature: distance→size calculator** (§6.1 rungs 1–2, noted 2026-07-27). Then:
 appearance profiles, marker-log file export, MediaSession for AVRCP remotes, rehearsal mode.
 Battery/thermal over a 30+ min session still unmeasured (§9 risk).
