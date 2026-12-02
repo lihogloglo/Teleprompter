@@ -1,5 +1,6 @@
 package dev.metzook.teleprompter.vault
 
+import dev.metzook.teleprompter.vault.importing.ScriptNames
 import java.io.File
 import java.util.Locale
 
@@ -88,24 +89,22 @@ class ScriptStore(
             existing.delete()
         }
 
-        var candidate = File(dir, "$base.md")
-        var n = 2
-        while (candidate.exists()) {
-            candidate = File(dir, "$base ${n++}.md")
-        }
-        candidate.writeText(body)
-        return candidate.name
+        val name = ScriptNames.unique(base) { File(dir, it).exists() }
+        File(dir, name).writeText(body)
+        return name
+    }
+
+    /** Adds a new script (an import); never overwrites one. Returns its id. */
+    fun add(title: String, body: String): String {
+        dir.mkdirs()
+        return save(null, title, body)
     }
 
     fun delete(id: String) {
         File(dir, id).delete()
     }
 
-    private fun sanitize(name: String): String =
-        name.replace(Regex("[\\\\/:*?\"<>|\\n\\r]"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-            .take(60)
+    private fun sanitize(name: String): String = ScriptNames.safeBase(name)
 
     companion object {
         fun countWords(text: String): Int =

@@ -19,6 +19,7 @@ import androidx.navigation.navArgument
 import dev.metzook.teleprompter.asr.ModelDownloads
 import dev.metzook.teleprompter.settings.SettingsRepository
 import dev.metzook.teleprompter.ui.edit.EditScreen
+import dev.metzook.teleprompter.ui.importing.ImportedScriptsEffect
 import dev.metzook.teleprompter.ui.library.LibraryScreen
 import dev.metzook.teleprompter.ui.onboarding.OnboardingScreen
 import dev.metzook.teleprompter.ui.onboarding.SetupExit
@@ -144,6 +145,11 @@ fun TeleprompterApp() {
                     onBack = { nav.popBackStack() },
                 )
             }
+        }
+        // Pasted, shared or picked: an import ends setup and opens in the prompter.
+        ImportedScriptsEffect { file ->
+            settingsRepo.setSetupDone(true)
+            leaveSetup("prompter/${Uri.encode(repo.localId(file))}")
         }
     }
 }

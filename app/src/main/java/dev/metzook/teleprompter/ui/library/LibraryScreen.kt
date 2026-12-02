@@ -65,6 +65,8 @@ import dev.metzook.teleprompter.ui.components.SecondaryAction
 import dev.metzook.teleprompter.ui.components.Spacing
 import dev.metzook.teleprompter.ui.components.Wordmark
 import dev.metzook.teleprompter.ui.components.scriptSources
+import dev.metzook.teleprompter.ui.importing.AddScriptSheet
+import dev.metzook.teleprompter.ui.importing.rememberImportActions
 import dev.metzook.teleprompter.ui.theme.Marker
 import dev.metzook.teleprompter.vault.ScriptMeta
 import dev.metzook.teleprompter.vault.ScriptRepository
@@ -96,6 +98,8 @@ fun LibraryScreen(
     var pendingDelete by remember { mutableStateOf<ScriptMeta?>(null) }
     var refreshTick by remember { mutableIntStateOf(0) }
     var refreshing by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
+    val imports = rememberImportActions()
 
     val pickVault = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
@@ -262,11 +266,28 @@ fun LibraryScreen(
                         }
                     }
                     Box(Modifier.padding(start = Spacing.screen, end = Spacing.screen, bottom = 18.dp, top = 6.dp)) {
-                        PrimaryAction("New script", onClick = { onEditLocal(null) }, icon = MarkerIcons.Plus)
+                        PrimaryAction(
+                            if (imports.busy) "Importing…" else "New script",
+                            onClick = { adding = true },
+                            enabled = !imports.busy,
+                            icon = MarkerIcons.Plus,
+                        )
                     }
                 }
             }
         }
+    }
+
+    if (adding) {
+        AddScriptSheet(
+            scriptSources(
+                onLinkFolder = { pickVault.launch(null) }.takeIf { settings.vaultUri == null },
+                onWrite = { onEditLocal(null) },
+                onPaste = imports.paste,
+                onImportFile = imports.pickFile,
+            ),
+            onDismiss = { adding = false },
+        )
     }
 
     pendingDelete?.let { meta ->
@@ -386,7 +407,8 @@ private fun EmptyLibrary(
                 color = Marker.colors.fg,
                 modifier = Modifier.padding(bottom = 18.dp),
             )
-            OptionPanel(scriptSources(onLinkFolder = onLinkFolder, onWrite = onWrite))
+            val imports = rememberImportActions()
+            OptionPanel(scriptSources(onLinkFolder, onWrite, onPaste = imports.paste, onImportFile = imports.pickFile))
         }
         Spacer(Modifier.weight(1f))
         SecondaryAction(

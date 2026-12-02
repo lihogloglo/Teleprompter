@@ -65,6 +65,7 @@ import dev.metzook.teleprompter.ui.components.Spacing
 import dev.metzook.teleprompter.ui.components.StepBars
 import dev.metzook.teleprompter.ui.components.Tone
 import dev.metzook.teleprompter.ui.components.scriptSources
+import dev.metzook.teleprompter.ui.importing.rememberImportActions
 import dev.metzook.teleprompter.ui.theme.Marker
 import dev.metzook.teleprompter.ui.voice.MIC_REASON
 import dev.metzook.teleprompter.ui.voice.describe
@@ -463,7 +464,8 @@ private fun DemoStep(
 @Composable
 private fun ScriptsStep(onWrite: () -> Unit, onFolder: () -> Unit) {
     Headline("Add a script")
-    // Each route ends setup and lands where the script will be. Paste, share
-    // and file import (docs/onboarding-research.md R4) join scriptSources().
-    OptionPanel(scriptSources(onLinkFolder = onFolder, onWrite = onWrite))
+    // Each route ends setup and lands where the script will be; an import
+    // opens in the prompter (ImportedScriptsEffect in App.kt).
+    val imports = rememberImportActions()
+    OptionPanel(scriptSources(onFolder, onWrite, onPaste = imports.paste, onImportFile = imports.pickFile))
 }

@@ -6,6 +6,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -31,6 +32,11 @@ class HttpReply(
     /** Raw Content-Range header ("bytes 100-199/200"), null if absent. */
     val contentRange: String?,
     val body: InputStream,
+    /**
+     * SHA-256 of the whole file (lowercase hex) when the server publishes one,
+     * else null. HuggingFace sends it as `X-Linked-ETag` on LFS files.
+     */
+    val sha256: String? = null,
     private val onClose: () -> Unit = {},
 ) : Closeable {
     override fun close() {
@@ -47,22 +53,41 @@ fun interface HttpSource {
 
 object UrlConnectionHttp : HttpSource {
     override fun get(url: String, from: Long): HttpReply {
-        val connection = URL(url).openConnection() as HttpURLConnection
-        connection.connectTimeout = 15_000
-        connection.readTimeout = 30_000
-        // Byte offsets must mean file offsets: no transparent gzip.
-        connection.setRequestProperty("Accept-Encoding", "identity")
-        if (from > 0) connection.setRequestProperty("Range", "bytes=$from-")
-        val code = connection.responseCode
-        val body = if (code in 200..299) connection.inputStream else InputStream.nullInputStream()
-        return HttpReply(
-            code = code,
-            contentLength = connection.contentLengthLong,
-            contentRange = connection.getHeaderField("Content-Range"),
-            body = body,
-            onClose = { connection.disconnect() },
-        )
+        // Redirects are followed by hand: HuggingFace puts the file's SHA-256
+        // (X-Linked-ETag) on its own 302/307 and the CDN answer that follows
+        // doesn't carry it, so it must be read on the way.
+        var target = URL(url)
+        var sha256: String? = null
+        repeat(MAX_REDIRECTS + 1) {
+            val connection = target.openConnection() as HttpURLConnection
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 30_000
+            // Byte offsets must mean file offsets: no transparent gzip.
+            connection.setRequestProperty("Accept-Encoding", "identity")
+            if (from > 0) connection.setRequestProperty("Range", "bytes=$from-")
+            val code = connection.responseCode
+            sha256 = sha256 ?: ModelManager.parseSha256(connection.getHeaderField("X-Linked-ETag"))
+            val location = connection.getHeaderField("Location")
+            if (code in 300..399 && location != null) {
+                connection.disconnect()
+                target = URL(target, location)
+                return@repeat
+            }
+            val body = if (code in 200..299) connection.inputStream else InputStream.nullInputStream()
+            return HttpReply(
+                code = code,
+                contentLength = connection.contentLengthLong,
+                contentRange = connection.getHeaderField("Content-Range"),
+                body = body,
+                sha256 = sha256,
+                onClose = { connection.disconnect() },
+            )
+        }
+        throw IOException("Too many redirects for $url")
     }
+
+    private const val MAX_REDIRECTS = 5
 }
 
 /**
@@ -73,6 +98,11 @@ object UrlConnectionHttp : HttpSource {
  * asks the server for the rest with an HTTP Range request instead of starting
  * over. Pure JVM (no Android imports) so the resume logic is unit-tested with a
  * fake [HttpSource]; the background worker around it is `ModelDownloadWorker`.
+ *
+ * Each file is checked against the SHA-256 the server publishes, hashed while
+ * it streams in (a resumed part is hashed from disk first). A mismatch
+ * deletes the part and fails the attempt, so the worker's retry starts that
+ * file clean. Without a published hash the length check is all there is.
  */
 class ModelManager(
     private val baseDir: File,
@@ -138,7 +168,8 @@ class ModelManager(
     /**
      * Streams [url] into [part], resuming from its current length. Returns when
      * the part holds the whole file, checked against the length the server
-     * announced. A server that ignores the Range gets a clean restart.
+     * announced and, when it publishes one, the SHA-256. A server that ignores
+     * the Range gets a clean restart.
      */
     private suspend fun fetch(url: String, part: File, onBytes: (Long) -> Unit) {
         var restarted = false
@@ -172,6 +203,10 @@ class ModelManager(
                     part.delete()
                 }
                 val start = if (append) from else 0L
+                // Hash only when there's something to check it against; a
+                // resumed part's bytes go through the digest before the new ones.
+                val digest = reply.sha256?.let { MessageDigest.getInstance("SHA-256") }
+                if (digest != null && append) digestFile(part, digest)
                 val expected = when {
                     range?.second != null && range.second!! > 0 -> range.second!!
                     reply.contentLength >= 0 -> start + reply.contentLength
@@ -190,6 +225,7 @@ class ModelManager(
                         }
                         if (n < 0) break
                         output.write(buffer, 0, n)
+                        digest?.update(buffer, 0, n)
                         done += n
                         onBytes(done)
                     }
@@ -201,7 +237,31 @@ class ModelManager(
                         retryable = true,
                     )
                 }
+                if (digest != null) {
+                    val actual = digest.digest().toHex()
+                    if (actual != reply.sha256) {
+                        // Corrupt in transit or a bad resume: the bytes can't be
+                        // trusted, so none are kept for the next attempt.
+                        part.delete()
+                        throw DownloadFailure(
+                            "Checksum mismatch for ${part.name.removeSuffix(PART)}",
+                            retryable = true,
+                        )
+                    }
+                }
                 return
+            }
+        }
+    }
+
+    private suspend fun digestFile(file: File, digest: MessageDigest) {
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
             }
         }
     }
@@ -209,6 +269,20 @@ class ModelManager(
     companion object {
         private const val COMPLETE_MARKER = ".complete"
         private const val PART = ".part"
+
+        private val SHA256_HEX = Regex("^[0-9a-f]{64}$")
+
+        /**
+         * The SHA-256 in an `X-Linked-ETag` header (`"d488…"`, maybe `W/`-prefixed),
+         * or null. HuggingFace sends a 40-hex git blob id there for small non-LFS
+         * files; that isn't a SHA-256 and counts as no hash.
+         */
+        fun parseSha256(header: String?): String? {
+            val value = header?.trim()?.removePrefix("W/")?.trim('"')?.lowercase() ?: return null
+            return value.takeIf { SHA256_HEX.matches(it) }
+        }
+
+        private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
 
         /**
          * "bytes 100-199/200" → (100, 200); "bytes 100-199/&#42;" → (100, null).

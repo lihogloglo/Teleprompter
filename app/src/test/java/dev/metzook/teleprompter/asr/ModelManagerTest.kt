@@ -5,6 +5,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.nio.file.Files
+import java.security.MessageDigest
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -18,7 +19,8 @@ import org.junit.Test
 /**
  * Resumable model download against a fake HTTP server: Range resume, servers
  * that ignore or reject the Range, streams that end early, permanent errors,
- * and the legacy-model cleanup that runs after a successful download.
+ * SHA-256 verification, and the legacy-model cleanup that runs after a
+ * successful download.
  */
 class ModelManagerTest {
 
@@ -55,6 +57,9 @@ class ModelManagerTest {
 
     private val modelWithSize = model.copy(sizeBytes = content.values.sumOf { it.size.toLong() })
 
+    private fun sha256(data: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+
     /** A configurable fake server; records every request as (file, from). */
     private inner class FakeServer : HttpSource {
         val requests = mutableListOf<Pair<String, Long>>()
@@ -65,6 +70,8 @@ class ModelManagerTest {
         val status = mutableMapOf<String, Int>()
         /** Per file: throw this many connect errors first. */
         val connectErrors = mutableMapOf<String, Int>()
+        /** Per file: the SHA-256 the server publishes; absent = no hash header. */
+        val hashes = mutableMapOf<String, String>()
 
         override fun get(url: String, from: Long): HttpReply {
             val name = url.substringAfterLast('/')
@@ -87,9 +94,10 @@ class ModelManagerTest {
                     rest.size.toLong(),
                     "bytes $from-${data.size - 1}/${data.size}",
                     body(name, rest),
+                    sha256 = hashes[name],
                 )
             }
-            return HttpReply(200, data.size.toLong(), null, body(name, data))
+            return HttpReply(200, data.size.toLong(), null, body(name, data), sha256 = hashes[name])
         }
 
         private fun body(name: String, data: ByteArray): InputStream {
@@ -251,6 +259,98 @@ class ModelManagerTest {
         assertTrue(manager.isInstalled(kroko))
         assertFalse(manager.isInstalled(legacy))
         assertTrue("other languages stay", manager.isInstalled(french))
+    }
+
+    @Test
+    fun `files matching the published hash install`() = runBlocking {
+        val server = FakeServer()
+        content.forEach { (name, data) -> server.hashes[name] = sha256(data) }
+        val manager = ModelManager(dir, server)
+
+        manager.download(model) {}
+
+        assertInstalled(manager)
+    }
+
+    @Test
+    fun `a hash mismatch deletes the part and fails retryably, the retry starts clean`() = runBlocking {
+        val server = FakeServer()
+        content.forEach { (name, data) -> server.hashes[name] = sha256(data) }
+        server.hashes["decoder.onnx"] = "0".repeat(64)
+        val manager = ModelManager(dir, server)
+
+        try {
+            manager.download(model) {}
+            fail("a file that fails its checksum must not install")
+        } catch (e: DownloadFailure) {
+            assertTrue(e.retryable)
+        }
+        assertFalse(manager.isInstalled(model))
+        assertFalse(File(manager.dirFor(model), "decoder.onnx").exists())
+        assertFalse(File(manager.dirFor(model), "decoder.onnx.part").exists())
+        assertTrue("files before it stay", File(manager.dirFor(model), "encoder.onnx").exists())
+
+        server.hashes["decoder.onnx"] = sha256(content.getValue("decoder.onnx"))
+        server.requests.clear()
+        manager.download(model) {}
+
+        assertInstalled(manager)
+        assertEquals("decoder.onnx" to 0L, server.requests.first())
+    }
+
+    @Test
+    fun `a resumed file is hashed from its part on disk`() = runBlocking {
+        val server = FakeServer()
+        content.forEach { (name, data) -> server.hashes[name] = sha256(data) }
+        val manager = ModelManager(dir, server)
+        val partDir = manager.dirFor(model).apply { mkdirs() }
+        File(partDir, "encoder.onnx.part").writeBytes(content.getValue("encoder.onnx").copyOf(123_456))
+
+        manager.download(model) {}
+
+        assertInstalled(manager)
+        assertEquals("encoder.onnx" to 123_456L, server.requests.first())
+    }
+
+    @Test
+    fun `a corrupt part caught by the hash on resume is thrown away`() = runBlocking {
+        val server = FakeServer()
+        content.forEach { (name, data) -> server.hashes[name] = sha256(data) }
+        val manager = ModelManager(dir, server)
+        val partDir = manager.dirFor(model).apply { mkdirs() }
+        // Right length, wrong bytes: only the hash can tell.
+        File(partDir, "encoder.onnx.part").writeBytes(ByteArray(123_456) { 9 })
+
+        val e = runCatching { manager.download(model) {} }.exceptionOrNull()
+        assertTrue(e is DownloadFailure && e.retryable)
+        assertFalse(File(partDir, "encoder.onnx.part").exists())
+
+        manager.download(model) {}
+        assertInstalled(manager)
+    }
+
+    @Test
+    fun `without a hash header the length check still guards the file`() = runBlocking {
+        val server = FakeServer()
+        server.dropAfter["joiner.onnx"] = 4_000
+        val manager = ModelManager(dir, server)
+
+        val e = runCatching { manager.download(model) {} }.exceptionOrNull()
+        assertTrue(e is DownloadFailure && e.retryable)
+        assertEquals(4_000L, File(manager.dirFor(model), "joiner.onnx.part").length())
+
+        manager.download(model) {}
+        assertInstalled(manager)
+    }
+
+    @Test
+    fun `hash header parsing`() {
+        val hex = "d4881c57449d581e0770fd53fa66c2fdc6cd167d92ece7c715e603defc96d9d4"
+        assertEquals(hex, ModelManager.parseSha256("\"$hex\""))
+        assertEquals(hex, ModelManager.parseSha256("W/\"${hex.uppercase()}\""))
+        // Non-LFS files get a git blob SHA-1 there: not a SHA-256.
+        assertEquals(null, ModelManager.parseSha256("\"14a984cd7fdc0cabd277d6d0979f1b6561cbf1f1\""))
+        assertEquals(null, ModelManager.parseSha256(null))
     }
 
     @Test
