@@ -122,7 +122,8 @@ import dev.metzook.teleprompter.asr.AsrEvent
 import dev.metzook.teleprompter.asr.AsrModel
 import dev.metzook.teleprompter.asr.AsrModels
 import dev.metzook.teleprompter.asr.AsrState
-import dev.metzook.teleprompter.asr.ModelManager
+import dev.metzook.teleprompter.asr.ModelDownloads
+import dev.metzook.teleprompter.asr.ModelStatus
 import dev.metzook.teleprompter.follow.FollowMode
 import dev.metzook.teleprompter.follow.FollowTarget
 import dev.metzook.teleprompter.follow.FollowTrace
@@ -145,6 +146,9 @@ import dev.metzook.teleprompter.settings.GestureSlot
 import dev.metzook.teleprompter.settings.PrompterAction
 import dev.metzook.teleprompter.settings.ScreenOrientation
 import dev.metzook.teleprompter.settings.SettingsRepository
+import dev.metzook.teleprompter.ui.voice.describeInline
+import dev.metzook.teleprompter.ui.voice.rememberMicAccess
+import dev.metzook.teleprompter.ui.voice.rememberModelDownloadStarter
 import dev.metzook.teleprompter.vault.MarkdownParser
 import dev.metzook.teleprompter.vault.ParsedScript
 import dev.metzook.teleprompter.vault.Script
@@ -193,6 +197,8 @@ private const val ASR_TRACE_HEARTBEAT_NANOS = 2_000_000_000L
 /** How long the on-screen confirmation of a spoken page-back stays up. */
 private const val VOICE_JUMP_FLASH_MS = 1200L
 
+private enum class VoiceMode { FOLLOW, COMMANDS }
+
 /** countdownSec sentinel: session starts when the reading voice is heard. */
 const val START_ON_VOICE = -1
 
@@ -202,10 +208,11 @@ private val COUNTDOWN_CYCLE = listOf(0, 1, 2, 3, 5, START_ON_VOICE)
 fun PrompterScreen(
     repo: ScriptRepository,
     settingsRepo: SettingsRepository,
-    modelManager: ModelManager,
+    downloads: ModelDownloads,
     scriptId: String,
     onExit: () -> Unit,
 ) {
+    val modelManager = downloads.manager
     val scope = rememberCoroutineScope()
     val activity = LocalActivity.current
     val view = LocalView.current
@@ -228,6 +235,9 @@ fun PrompterScreen(
     var persistFont by remember { mutableStateOf(true) }
     var asrModel by remember { mutableStateOf<AsrModel?>(null) }
     var preferredModel by remember { mutableStateOf<AsrModel?>(null) }
+    // The model follow voice wants for this script, installed or not: the
+    // Follow voice chip downloads it when it's missing.
+    var followTarget by remember { mutableStateOf<AsrModel?>(null) }
     var asrOverlayOn by remember { mutableStateOf(true) }
     var followVoice by remember { mutableStateOf(false) }
     var voiceCommands by remember { mutableStateOf(false) }
@@ -250,9 +260,6 @@ fun PrompterScreen(
         pinchEnabled = s.pinchResize
         countdownSec = s.countdownSec
         asrOverlayOn = s.asrOverlay
-        followVoice = s.followVoice
-        // Mutually exclusive modes; follow wins if both were somehow stored on.
-        voiceCommands = s.voiceCommands && !s.followVoice
         portraitMargins = s.marginsPortrait
         landscapeMargins = s.marginsLandscape
         orientationPref = s.orientation
@@ -282,13 +289,32 @@ fun PrompterScreen(
                     it.lang.equals(tag, ignoreCase = true) && modelManager.isInstalled(it)
                 }
             }
-            preferredModel = (
-                listOfNotNull(byLang, AsrModels.byId(s.asrModelId)) +
-                    AsrModels.ALL + AsrModels.LEGACY
-                ).firstOrNull { modelManager.isInstalled(it) }
+            // A script in a language we offer a model for uses only that
+            // language: another language's model can't match it, and the
+            // Follow voice chip then offers the right download instead.
+            preferredModel = if (AsrModels.forLanguage(langTag) != null) {
+                byLang
+            } else {
+                (
+                    listOfNotNull(byLang, AsrModels.byId(s.asrModelId)) +
+                        AsrModels.ALL + AsrModels.LEGACY
+                    ).firstOrNull { modelManager.isInstalled(it) }
+            }
+            followTarget = AsrModels.forLanguage(langTag)
+                ?: AsrModels.byIdOrNull(s.asrModelId)?.takeIf { it in AsrModels.ALL }
+                ?: AsrModels.EN_KROKO
+            // A stored voice mode comes back on only if it can run now: no
+            // model or no microphone means the session opens without it, and
+            // turning it on again asks for what's missing. No prompt on open.
+            val voiceReady = preferredModel != null &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+            followVoice = s.followVoice && voiceReady
+            // Mutually exclusive modes; follow wins if both were somehow stored on.
+            voiceCommands = s.voiceCommands && !s.followVoice && voiceReady
             // The mic runs only while a voice mode is on. The transcript overlay
             // is display-only — it must never keep the engine (and the mic) hot.
-            asrModel = if (s.followVoice || s.voiceCommands) preferredModel else null
+            asrModel = if (followVoice || voiceCommands) preferredModel else null
             parsed = p
             script = loadedScript
         }
@@ -445,14 +471,72 @@ fun PrompterScreen(
                 PackageManager.PERMISSION_GRANTED,
         )
     }
-    val micPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { micGranted = it }
-    LaunchedEffect(asrModel) {
-        if (asrModel != null && !micGranted) {
-            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+    // Each voice chip asks for the microphone itself; the mode it was turning
+    // on waits here for the answer. A refusal leaves the mode off and the
+    // classic prompter running.
+    var pendingVoiceMode by remember { mutableStateOf<VoiceMode?>(null) }
+    var micNote by remember { mutableStateOf<String?>(null) }
+
+    fun setFollowVoice(on: Boolean) {
+        followVoice = on
+        if (on) {
+            // Standalone command mode stays separate; follow has its own phrases.
+            if (voiceCommands) {
+                voiceCommands = false
+                scope.launch { settingsRepo.setVoiceCommands(false) }
+            }
+            asrModel = preferredModel
+        } else if (!voiceCommands) {
+            // Untap = the mic stops. No mode, no engine, no exceptions.
+            asrModel = null
+        }
+        scope.launch { settingsRepo.setFollowVoice(on) }
+    }
+
+    fun setVoiceCommands(on: Boolean) {
+        voiceCommands = on
+        if (on) {
+            if (followVoice) {
+                followVoice = false
+                scope.launch { settingsRepo.setFollowVoice(false) }
+            }
+            asrModel = preferredModel
+        } else if (!followVoice) {
+            asrModel = null
+        }
+        scope.launch { settingsRepo.setVoiceCommands(on) }
+    }
+
+    val mic = rememberMicAccess { granted ->
+        micGranted = granted
+        val mode = pendingVoiceMode
+        pendingVoiceMode = null
+        if (granted) {
+            micNote = null
+            when (mode) {
+                VoiceMode.FOLLOW -> setFollowVoice(true)
+                VoiceMode.COMMANDS -> setVoiceCommands(true)
+                null -> {}
+            }
+        } else if (mode != null) {
+            micNote = "Voice modes need the microphone."
         }
     }
+
+    // Same download state as Settings and setup: a model finishing while the
+    // prompter is open makes follow voice available right away.
+    val targetStatus by remember(followTarget) {
+        followTarget?.let { downloads.status(it) } ?: kotlinx.coroutines.flow.flowOf(ModelStatus.Absent)
+    }.collectAsState(initial = ModelStatus.Absent)
+    LaunchedEffect(targetStatus, followTarget) {
+        val target = followTarget
+        if (target != null && targetStatus == ModelStatus.Installed &&
+            preferredModel != target && asrModel == null
+        ) {
+            preferredModel = target
+        }
+    }
+    val startDownload = rememberModelDownloadStarter(downloads)
     val engine = remember(asrModel, micGranted) {
         val m = asrModel
         if (m != null && micGranted) AsrEngine(modelManager.dirFor(m), m) else null
@@ -1331,38 +1415,49 @@ fun PrompterScreen(
                     countdownSec = COUNTDOWN_CYCLE[(idx + 1).mod(COUNTDOWN_CYCLE.size)]
                     scope.launch { settingsRepo.setCountdownSec(countdownSec) }
                 },
-                followAvailable = preferredModel != null,
+                followLabel = targetStatus.let { st ->
+                    when {
+                        preferredModel != null -> "Follow voice"
+                        st is ModelStatus.Downloading ->
+                            "Follow voice · ${(st.progress.fraction * 100).toInt()} %"
+                        st is ModelStatus.Waiting -> "Follow voice · waiting"
+                        else -> "Follow voice"
+                    }
+                },
+                followNote = micNote ?: followTarget?.let { target ->
+                    if (preferredModel != null) return@let null
+                    when (targetStatus) {
+                        is ModelStatus.Downloading, is ModelStatus.Waiting ->
+                            "${target.languageName} speech model: ${targetStatus.describeInline()}"
+                        is ModelStatus.Failed ->
+                            "The ${target.languageName} speech model didn't download. Tap Follow voice to retry."
+                        else -> null
+                    }
+                },
                 followVoice = followVoice,
                 onFollowVoice = { on ->
-                    followVoice = on
-                    if (on) {
-                        // Standalone command mode stays separate; follow has its own phrases.
-                        if (voiceCommands) {
-                            voiceCommands = false
-                            scope.launch { settingsRepo.setVoiceCommands(false) }
+                    val target = followTarget
+                    when {
+                        // No model yet: the chip fetches it (one line below says so).
+                        preferredModel == null -> if (target != null) startDownload(listOf(target))
+                        on && !micGranted -> {
+                            pendingVoiceMode = VoiceMode.FOLLOW
+                            mic.request()
                         }
-                        asrModel = preferredModel
-                    } else if (!voiceCommands) {
-                        // Untap = the mic stops. No mode, no engine, no exceptions.
-                        asrModel = null
+                        else -> setFollowVoice(on)
                     }
-                    scope.launch { settingsRepo.setFollowVoice(on) }
                 },
+                commandsAvailable = preferredModel != null,
                 voiceCommands = voiceCommands,
                 voiceCommandPhrase = commandDetector.hint,
                 followCommandPhrase = followCommands.hints.joinToString("” or “"),
                 onVoiceCommands = { on ->
-                    voiceCommands = on
-                    if (on) {
-                        if (followVoice) {
-                            followVoice = false
-                            scope.launch { settingsRepo.setFollowVoice(false) }
-                        }
-                        asrModel = preferredModel
-                    } else if (!followVoice) {
-                        asrModel = null
+                    if (on && !micGranted) {
+                        pendingVoiceMode = VoiceMode.COMMANDS
+                        mic.request()
+                    } else {
+                        setVoiceCommands(on)
                     }
-                    scope.launch { settingsRepo.setVoiceCommands(on) }
                 },
                 onPlay = ::togglePlay,
                 onRestart = ::restart,
@@ -1404,9 +1499,11 @@ private fun ControlsPanel(
     onEditFrame: () -> Unit,
     countdownSec: Int,
     onCountdownCycle: () -> Unit,
-    followAvailable: Boolean,
+    followLabel: String,
+    followNote: String?,
     followVoice: Boolean,
     onFollowVoice: (Boolean) -> Unit,
+    commandsAvailable: Boolean,
     voiceCommands: Boolean,
     voiceCommandPhrase: String,
     followCommandPhrase: String,
@@ -1496,12 +1593,14 @@ private fun ControlsPanel(
                     onChange = onFontChange,
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (followAvailable) {
-                        FilterChip(
-                            selected = followVoice,
-                            onClick = { onFollowVoice(!followVoice) },
-                            label = { Text("Follow voice") },
-                        )
+                    // Always shown, so follow voice is found without Settings:
+                    // with no model it starts the download.
+                    FilterChip(
+                        selected = followVoice,
+                        onClick = { onFollowVoice(!followVoice) },
+                        label = { Text(followLabel) },
+                    )
+                    if (commandsAvailable) {
                         // Standalone single-word commands for classic scrolling.
                         FilterChip(
                             selected = voiceCommands,
@@ -1551,7 +1650,9 @@ private fun ControlsPanel(
                         },
                     )
                 }
-                if (followVoice) {
+                if (followNote != null) {
+                    Text(followNote, style = MaterialTheme.typography.bodySmall)
+                } else if (followVoice) {
                     Text(
                         "Say “$followCommandPhrase” to go back one screen, then keep reading.",
                         style = MaterialTheme.typography.bodySmall,

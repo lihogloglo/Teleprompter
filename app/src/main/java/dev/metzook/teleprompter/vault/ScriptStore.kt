@@ -43,6 +43,19 @@ class ScriptStore(
         }
     }
 
+    /**
+     * The demo for [lang], written back if it was deleted; an edited copy is
+     * kept as is. Returns its file name (the local script id).
+     */
+    fun ensureDemo(lang: String?): String {
+        val file = File(dir, DemoScripts.fileName(lang))
+        if (!file.isFile) {
+            dir.mkdirs()
+            file.writeText(DemoScripts.forLanguage(lang))
+        }
+        return file.name
+    }
+
     fun list(): List<ScriptMeta> =
         (dir.listFiles { f -> f.isFile && f.extension == "md" } ?: emptyArray())
             .map { f ->

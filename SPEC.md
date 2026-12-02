@@ -97,7 +97,9 @@ Model-per-language, downloaded/bundled once (streaming zipformer models are ~50�
 Per-script model selection (the wrong model = unmatchable garbage, so the script decides):
 frontmatter `lang: fr` > stopword auto-detection of the script text > configured default —
 installed models only. The active language is shown in the session overlay so a mismatch is
-visible, never a silent failure to follow. Matching must be Unicode/diacritic-aware.
+visible, never a silent failure to follow. Since v0.9.7 a script in a language that has an
+offered model uses only that language's models: with none installed, follow voice is off and
+its chip offers the download, instead of falling back to another language's model. Matching must be Unicode/diacritic-aware.
 
 ## 4. Obsidian bridge
 
@@ -295,13 +297,12 @@ a negative-scale transform.
 
 ## 6. Quality-of-life features (brainstormed backlog)
 
-- **Onboarding / feature discovery** (noted 2026-11-10, priority): follow-voice is the app's
-  headline feature but is only reachable through Settings, so new users meet a plain
-  auto-scroller. Needs a first-run flow (or at minimum a prominent entry point on the
-  prompter / library screen) that offers follow-voice, downloads the speech model and
-  grants mic permission, and teaches the voice commands ("Retour retour" / "Go back, go
-  back"). Research prior art (PromptSmart, BIGVU, Teleprompter Premium first-run flows)
-  before designing, per CLAUDE.md.
+- ~~**Onboarding / feature discovery**~~ → **shipped in v0.9.7** (M5 slice 10, research in
+  `docs/onboarding-research.md`). First-run setup: welcome → speech-model languages (download
+  starts in the background) → the demo script, with follow voice and the mic offered once the
+  model is ready → where scripts come from. The prompter's Follow voice chip is always shown
+  and downloads a missing model. Still open from the research: paste / share / file import
+  (R4) and the free-tier unlock (R5, R6).
 - **Rehearsal mode**: run the script off-camera; app records per-section timing and marks
   "stumble hotspots" (where you froze/rewound most). Heatmap over the script.
 - **Retake flow**: one-tap "back to last section start"; the rejoin logic makes redoing a line
@@ -617,6 +618,24 @@ bar, still char-aligned with `ScriptIndex`. The stale first-run sample ("Soon, t
 will listen…") is replaced by an EN/FR demo chosen by device locale. Read aloud, it teaches
 follow voice, improvising, the page-back phrase and touch re-sync. It doubles as the parser's
 golden fixture. An untouched old sample is swapped on upgrade. v0.9.6.
+**M5 slice 10 — first-run setup and a download that survives** (2026-12-02, SPEC §6,
+`docs/onboarding-research.md` R1–R3). The model download ran in the Settings screen's
+coroutine scope, so leaving Settings killed it, and a partial file restarted from zero. It
+now runs in a WorkManager worker (expedited, foreground with a progress notification and a
+Cancel action) and resumes each `.part` file with an HTTP Range request; a stream that ends
+short of the announced length is never installed. `ModelManager` keeps that logic pure JVM
+behind an `HttpSource` seam, tested with a fake server (resume, Range ignored, 416, dropped
+stream, 404 vs 5xx, legacy cleanup). Settings, setup and the prompter read one status flow
+(`ModelDownloads`). No network queues the download; a metered network asks first (download
+now or wait for Wi-Fi). On the emulator a force-stopped download resumed from its 7.2 MB part
+and the result matched HuggingFace's SHA-256. First-run setup (shown once, `setupDone`,
+reopened from Settings → Setup guide, Skip on every step, no account or paywall): welcome,
+languages (Français / English, size shown), the demo script with follow voice and a one-line
+microphone reason once the model is ready, then write a script or connect a notes folder.
+Installs that predate it (a model, a vault or their own script) skip it. Every voice chip
+asks for the microphone itself and a refusal leaves the classic prompter running; a stored
+voice mode no longer prompts on open. The Follow voice chip is always visible and downloads
+a missing model, with progress on the chip. The demo text matches the new flow. v0.9.7.
 **To do — next feature: distance→size calculator** (§6.1 rungs 1–2, noted 2026-07-27). Then:
 appearance profiles, marker-log file export, MediaSession for AVRCP remotes, rehearsal mode.
 Battery/thermal over a 30+ min session still unmeasured (§9 risk).

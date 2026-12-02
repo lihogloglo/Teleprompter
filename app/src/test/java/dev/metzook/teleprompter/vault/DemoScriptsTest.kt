@@ -119,8 +119,8 @@ class DemoScriptsTest {
         assertEquals(
             listOf(
                 "this script teaches the app while you read it out loud anything dimmed is a stage direction it stays on the glass for you and the prompter never waits for you to say it",
-                "tap the screen to pause then turn on the follow voice chip the first time the app asks for the microphone and settings offers a speech model for your language everything runs on the phone",
-                "now read at your own pace the text moves when you speak and waits when you stop slow down speed up it follows you not a timer",
+                "tap the screen to pause then tap the follow voice chip if the speech model for your language is not on the phone yet that tap downloads it the first time you turn it on the app asks for the microphone everything runs on the phone",
+                "now read at your own pace the text moves when you speak and waits when you stop slow down or speed up and the text keeps pace",
                 "now go off script for a moment and tell the camera what you had for breakfast",
                 "the scroll holds still while you talk when you come back to these words it finds you and carries on",
                 "stumbled on a line ask for the page back try it once now the page jumps back one screen and tracking picks up from the eyeline read on from there and when you get back here carry on past the cue",
@@ -154,8 +154,8 @@ class DemoScriptsTest {
         assertEquals(
             listOf(
                 "ce texte vous apprend a utiliser l application pendant que vous le lisez a voix haute tout ce qui est grise est une indication de jeu elle reste a l ecran pour vous et le prompteur n attend jamais que vous la disiez",
-                "touchez l ecran pour faire une pause puis activez la puce follow voice la premiere fois l application demande l acces au micro et les reglages proposent un modele de reconnaissance pour votre langue tout reste sur le telephone",
-                "lisez maintenant a votre rythme le texte avance quand vous parlez et attend quand vous vous taisez ralentissez accelerez c est lui qui vous suit pas un minuteur",
+                "touchez l ecran pour faire une pause puis touchez la puce follow voice si le modele de reconnaissance de votre langue n est pas encore sur le telephone ce geste le telecharge la premiere fois que vous l activez l application demande l acces au micro tout reste sur le telephone",
+                "lisez maintenant a votre rythme le texte avance quand vous parlez et attend quand vous vous taisez ralentissez ou accelerez il s adapte",
                 "sortez du texte un instant et racontez a la camera ce que vous avez mange ce matin",
                 "le defilement reste immobile pendant que vous parlez quand vous revenez a ces mots il vous retrouve et repart",
                 "vous avez bute sur une phrase demandez la page precedente essayez une fois maintenant la page remonte d un ecran et le suivi reprend a la ligne de lecture relisez a partir de la et quand vous revenez ici continuez apres l indication",

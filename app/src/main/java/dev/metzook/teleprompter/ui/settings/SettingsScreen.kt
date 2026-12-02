@@ -46,7 +46,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import dev.metzook.teleprompter.asr.AsrModel
 import dev.metzook.teleprompter.asr.AsrModels
-import dev.metzook.teleprompter.asr.ModelManager
+import dev.metzook.teleprompter.asr.ModelDownloads
+import dev.metzook.teleprompter.asr.ModelStatus
 import dev.metzook.teleprompter.session.FollowTraceWriter
 import dev.metzook.teleprompter.settings.FrameMargins
 import dev.metzook.teleprompter.settings.GestureSlot
@@ -55,6 +56,8 @@ import dev.metzook.teleprompter.settings.PrompterSettings
 import dev.metzook.teleprompter.settings.ScreenOrientation
 import dev.metzook.teleprompter.settings.SettingsRepository
 import dev.metzook.teleprompter.ui.prompter.START_ON_VOICE
+import dev.metzook.teleprompter.ui.voice.describe
+import dev.metzook.teleprompter.ui.voice.rememberModelDownloadStarter
 import java.io.File
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -68,16 +71,14 @@ private fun FrameMargins.describe(): String =
 @Composable
 fun SettingsScreen(
     settingsRepo: SettingsRepository,
-    modelManager: ModelManager,
+    downloads: ModelDownloads,
+    onSetupGuide: () -> Unit,
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val settings by settingsRepo.settings.collectAsState(initial = PrompterSettings())
-
-    var installedTick by remember { mutableIntStateOf(0) }
-    val installedIds = remember(installedTick) { modelManager.installedIds() }
-    var downloadingId by remember { mutableStateOf<String?>(null) }
-    var downloadStatus by remember { mutableStateOf("") }
+    val modelStatuses by downloads.statuses(AsrModels.ALL).collectAsState(initial = emptyMap())
+    val startDownload = rememberModelDownloadStarter(downloads)
 
     Scaffold(
         topBar = {
@@ -98,6 +99,9 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp),
         ) {
+            TextButton(onClick = onSetupGuide, modifier = Modifier.padding(top = 8.dp)) {
+                Text("Setup guide")
+            }
             SectionHeader("Gestures")
             GestureSlot.entries.forEach { slot ->
                 GestureRow(
@@ -207,45 +211,22 @@ fun SettingsScreen(
 
             SectionHeader("Voice")
             Text(
-                "Download a speech model to enable voice-following (the \"Follow voice\" chip " +
-                    "in the prompter). The model is auto-picked per script from its language; " +
-                    "this is the fallback. Audio never leaves the phone.",
+                "Each script uses the model for its language; the selected one is the fallback. " +
+                    "Audio stays on the phone.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
             AsrModels.ALL.forEach { model ->
+                val status = modelStatuses[model.id] ?: ModelStatus.Absent
                 ModelRow(
                     model = model,
-                    installed = model.id in installedIds,
+                    status = status,
                     selected = settings.asrModelId == model.id,
-                    downloading = downloadingId == model.id,
-                    downloadStatus = downloadStatus,
-                    enabled = downloadingId == null,
                     onSelect = { scope.launch { settingsRepo.setAsrModelId(model.id) } },
-                    onDownload = {
-                        downloadingId = model.id
-                        downloadStatus = "Starting…"
-                        scope.launch {
-                            runCatching {
-                                modelManager.download(model) { file, of, pct ->
-                                    downloadStatus =
-                                        if (pct >= 0) "File $file/$of · $pct%" else "File $file/$of…"
-                                }
-                            }.onFailure {
-                                downloadStatus = "Download failed — check connection and retry"
-                            }.onSuccess {
-                                downloadStatus = ""
-                                scope.launch { settingsRepo.setAsrModelId(model.id) }
-                            }
-                            downloadingId = null
-                            installedTick++
-                        }
-                    },
-                    onDelete = {
-                        modelManager.delete(model)
-                        installedTick++
-                    },
+                    onDownload = { startDownload(listOf(model)) },
+                    onCancel = { downloads.cancel(model) },
+                    onDelete = { downloads.delete(model) },
                 )
             }
             Row(
@@ -266,7 +247,7 @@ fun SettingsScreen(
             // "it stopped following" gets debugged from data, not guesses.
             val context = LocalContext.current
             val traceDir = File(context.getExternalFilesDir(null), "traces")
-            val latestTrace = remember(installedTick) { FollowTraceWriter.latest(traceDir) }
+            val latestTrace = remember { FollowTraceWriter.latest(traceDir) }
             if (latestTrace != null) {
                 Text(
                     "Follow sessions are traced for debugging (last 5 kept, on-device only). " +
@@ -302,15 +283,14 @@ fun SettingsScreen(
 @Composable
 private fun ModelRow(
     model: AsrModel,
-    installed: Boolean,
+    status: ModelStatus,
     selected: Boolean,
-    downloading: Boolean,
-    downloadStatus: String,
-    enabled: Boolean,
     onSelect: () -> Unit,
     onDownload: () -> Unit,
+    onCancel: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val installed = status == ModelStatus.Installed
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RadioButton(
@@ -318,29 +298,29 @@ private fun ModelRow(
                 onClick = onSelect,
                 enabled = installed,
             )
-            Text(model.label, Modifier.weight(1f))
-            if (installed) {
-                TextButton(onClick = onDelete, enabled = enabled) { Text("Delete") }
-            } else {
-                TextButton(onClick = onDownload, enabled = enabled) {
-                    Text(if (downloading) "Downloading…" else "Download")
-                }
+            Text(model.languageName, Modifier.weight(1f))
+            when (status) {
+                ModelStatus.Installed -> TextButton(onClick = onDelete) { Text("Delete") }
+                is ModelStatus.Downloading, is ModelStatus.Waiting ->
+                    TextButton(onClick = onCancel) { Text("Cancel") }
+                is ModelStatus.Failed -> TextButton(onClick = onDownload) { Text("Retry") }
+                ModelStatus.Absent -> TextButton(onClick = onDownload) { Text("Download ${model.sizeLabel}") }
             }
         }
-        if (downloading) {
-            LinearProgressIndicator(Modifier.fillMaxWidth().padding(start = 48.dp, end = 12.dp))
-            Text(
-                downloadStatus,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 48.dp, top = 2.dp),
+        if (status is ModelStatus.Downloading || status is ModelStatus.Waiting) {
+            LinearProgressIndicator(
+                progress = { (status as? ModelStatus.Downloading)?.progress?.fraction ?: 0f },
+                modifier = Modifier.fillMaxWidth().padding(start = 48.dp, end = 12.dp),
             )
-        } else if (downloadStatus.startsWith("Download failed") && !installed) {
+        }
+        val line = if (status == ModelStatus.Installed) null else status.describe()
+        if (line != null) {
             Text(
-                downloadStatus,
+                if (status is ModelStatus.Failed) "${status.describe()}: ${status.reason}" else line,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(start = 48.dp),
+                color = if (status is ModelStatus.Failed) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 48.dp, top = 2.dp),
             )
         }
     }

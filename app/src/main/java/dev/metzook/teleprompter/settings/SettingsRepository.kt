@@ -53,6 +53,8 @@ data class PrompterSettings(
     val maxBrightness: Boolean = true,
     val gestures: Map<GestureSlot, PrompterAction> =
         GestureSlot.entries.associateWith { it.default },
+    /** First-run setup finished or skipped; it reopens from Settings. */
+    val setupDone: Boolean = false,
 )
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
@@ -75,6 +77,7 @@ class SettingsRepository(private val context: Context) {
     private val keyMarginVLandscape = floatPreferencesKey("margin_v_landscape")
     private val keyOrientation = stringPreferencesKey("orientation")
     private val keyMaxBrightness = booleanPreferencesKey("max_brightness")
+    private val keySetupDone = booleanPreferencesKey("setup_done")
 
     private fun gestureKey(slot: GestureSlot) =
         stringPreferencesKey("gesture_${slot.name.lowercase()}")
@@ -109,6 +112,7 @@ class SettingsRepository(private val context: Context) {
                     ?.let { stored -> PrompterAction.entries.firstOrNull { it.name == stored } }
                     ?: slot.default
             },
+            setupDone = p[keySetupDone] ?: false,
         )
     }
 
@@ -178,6 +182,10 @@ class SettingsRepository(private val context: Context) {
                 it[keyMarginVPortrait] = v
             }
         }
+    }
+
+    suspend fun setSetupDone(value: Boolean) {
+        context.dataStore.edit { it[keySetupDone] = value }
     }
 
     suspend fun setOrientation(value: ScreenOrientation) {

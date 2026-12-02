@@ -1,25 +1,38 @@
 package dev.metzook.teleprompter
 
 import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import dev.metzook.teleprompter.asr.ModelManager
+import dev.metzook.teleprompter.asr.ModelDownloads
 import dev.metzook.teleprompter.settings.SettingsRepository
 import dev.metzook.teleprompter.ui.edit.EditScreen
 import dev.metzook.teleprompter.ui.library.LibraryScreen
+import dev.metzook.teleprompter.ui.onboarding.OnboardingScreen
+import dev.metzook.teleprompter.ui.onboarding.SetupExit
 import dev.metzook.teleprompter.ui.prompter.PrompterScreen
 import dev.metzook.teleprompter.ui.settings.SettingsScreen
 import dev.metzook.teleprompter.ui.theme.TeleprompterTheme
+import dev.metzook.teleprompter.vault.DemoScripts
 import dev.metzook.teleprompter.vault.ScriptRepository
 import dev.metzook.teleprompter.vault.ScriptStore
 import dev.metzook.teleprompter.vault.VaultStore
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 @Composable
 fun TeleprompterApp() {
@@ -31,11 +44,62 @@ fun TeleprompterApp() {
         )
     }
     val settingsRepo = remember { SettingsRepository(context) }
-    val modelManager = remember { ModelManager(File(context.filesDir, "models")) }
+    val downloads = remember { ModelDownloads.get(context) }
     val nav = rememberNavController()
 
+    // First run opens setup. Installs that predate it (a model, a vault or a
+    // script of their own) are marked done without being shown it.
+    val start by produceState<String?>(null) {
+        val s = settingsRepo.settings.first()
+        val existing = !s.setupDone && withContext(Dispatchers.IO) {
+            downloads.manager.installedIds().isNotEmpty() ||
+                s.vaultUri != null ||
+                repo.local.list().any { it.id !in DEMO_FILES }
+        }
+        if (existing) settingsRepo.setSetupDone(true)
+        value = if (s.setupDone || existing) "library" else "onboarding?first=true"
+    }
+    val startRoute = start
+
+    // Leaving setup lands on the library, then optionally on [next] above it.
+    fun leaveSetup(next: String?) {
+        if (!nav.popBackStack("library", inclusive = false)) {
+            nav.navigate("library") { popUpTo(nav.graph.id) { inclusive = true } }
+        }
+        next?.let { nav.navigate(it) }
+    }
+
     TeleprompterTheme {
-        NavHost(navController = nav, startDestination = "library") {
+        if (startRoute == null) {
+            Box(Modifier.fillMaxSize().background(Color.Black))
+            return@TeleprompterTheme
+        }
+        NavHost(navController = nav, startDestination = startRoute) {
+            composable(
+                route = "onboarding?first={first}",
+                arguments = listOf(
+                    navArgument("first") {
+                        type = NavType.BoolType
+                        defaultValue = false
+                    },
+                ),
+            ) { entry ->
+                val firstRun = entry.arguments?.getBoolean("first") == true
+                OnboardingScreen(
+                    settingsRepo = settingsRepo,
+                    downloads = downloads,
+                    store = repo.local,
+                    firstRun = firstRun,
+                    onOpenScript = { file -> nav.navigate("prompter/${Uri.encode(repo.localId(file))}") },
+                    onExit = { exit ->
+                        when {
+                            exit == SetupExit.NewScript -> leaveSetup("edit")
+                            exit == SetupExit.Close && !firstRun -> nav.popBackStack()
+                            else -> leaveSetup(null)
+                        }
+                    },
+                )
+            }
             composable("library") {
                 LibraryScreen(
                     repo = repo,
@@ -67,7 +131,7 @@ fun TeleprompterApp() {
                 PrompterScreen(
                     repo = repo,
                     settingsRepo = settingsRepo,
-                    modelManager = modelManager,
+                    downloads = downloads,
                     scriptId = entry.arguments?.getString("id").orEmpty(),
                     onExit = { nav.popBackStack() },
                 )
@@ -75,10 +139,13 @@ fun TeleprompterApp() {
             composable("settings") {
                 SettingsScreen(
                     settingsRepo = settingsRepo,
-                    modelManager = modelManager,
+                    downloads = downloads,
+                    onSetupGuide = { nav.navigate("onboarding") },
                     onBack = { nav.popBackStack() },
                 )
             }
         }
     }
 }
+
+private val DEMO_FILES = setOf(DemoScripts.fileName("en"), DemoScripts.fileName("fr"))

@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Perapera — UI round 2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600;700&family=Zen+Maru+Gothic:wght@500;700;900&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday tool, quiet; the reading surface is the product, the rest stays out of its way
+   IDEA a teleprompter's eyeline: one small mark that says "here", on a black glass
+   PICTURE the phones themselves, every screen at real size, nothing drawn around them
+   COLOUR A: paper white, ink, lapis #2450E0, true black at night. B: white, ink, mist, highlighter #FFE14A, charcoal at night
+   TYPE A: Atkinson Hyperlegible Next only. B: Zen Maru Gothic for the UI, Atkinson for reading. Kana in Zen Kaku / Zen Maru
+   LAYOUT a short intro, then per direction: a note, then rows of phones that scroll sideways */
+:root{color-scheme:light dark;--page:light-dark(#ECECEA,#121212);--ink:light-dark(#1A1A1A,#ECECEA);--soft:light-dark(#62625E,#9A9A94)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.55 "Atkinson Hyperlegible Next",system-ui,sans-serif;overflow-x:clip}
+.intro,.dir{padding:40px max(4vw,16px) 0}
+.intro h1{font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.02em;font-weight:600;margin:0 0 14px}
+.intro p,.dir p{max-width:68ch;margin:0 0 10px;color:var(--soft)}
+.dir h2{font-size:30px;line-height:1.1;letter-spacing:-.02em;font-weight:600;margin:24px 0 10px}
+.dir h2.b{font-family:"Zen Maru Gothic",sans-serif;font-weight:900}
+.row{display:flex;gap:28px;overflow-x:auto;padding:22px max(4vw,16px) 26px;scroll-snap-type:x proximity}
+.cell{flex:none;scroll-snap-align:start;width:406px}
+.cap{font-size:15px;margin:12px 4px 0;color:var(--soft)}
+.cap b{color:var(--ink);font-weight:600}
+.rowname{padding:18px max(4vw,16px) 0;font-weight:600;font-size:17px}
+body.solo .intro,body.solo .dir,body.solo .rowname,body.solo .cap{display:none}
+body.solo .row{overflow:visible;padding:8px}
+
+/* ---------- phone ---------- */
+.ph{width:406px;height:860px;border:8px solid #0A0A0A;border-radius:44px;overflow:hidden;position:relative;background:var(--bg);color:var(--fg);font-family:var(--ui)}
+.sb{position:absolute;top:0;left:0;right:0;height:38px;display:flex;align-items:center;justify-content:space-between;padding:4px 26px 0;font:600 14px/1 var(--ui);font-variant-numeric:tabular-nums;color:var(--fg);z-index:5}
+.sb svg{height:13px;width:auto;margin-left:6px}
+.gest{position:absolute;bottom:8px;left:50%;width:120px;height:4px;margin-left:-60px;border-radius:2px;background:var(--fg);opacity:.35;z-index:5}
+.scr{position:absolute;inset:0;padding:38px 0 26px;display:flex;flex-direction:column}
+.ic{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.fillic{fill:currentColor;stroke:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+
+/* themes */
+.a{--ui:"Atkinson Hyperlegible Next",sans-serif}
+.b{--ui:"Zen Maru Gothic",sans-serif}
+.a.light{--bg:#FFFFFF;--fg:#15161A;--mute:#6C6E78;--rule:#E9E9EE;--acc:#2450E0;--onacc:#FFFFFF;--soft:#F2F3F7}
+.a.dark{--bg:#000000;--fg:#F1F1EE;--mute:#8E9099;--rule:#232429;--acc:#8EA4FF;--onacc:#000000;--soft:#141518}
+.b.light{--bg:#FFFFFF;--fg:#1C1B17;--mute:#76726A;--rule:#E8E6DF;--soft:#F4F3EE;--hi:#FFE14A;--onhi:#1C1B17;--btn:#1C1B17;--onbtn:#FFFFFF}
+.b.dark{--bg:#1A1915;--fg:#F3F1EA;--mute:#A29D92;--rule:#2E2D28;--soft:#25241F;--hi:#FFE14A;--onhi:#1C1B17;--btn:#F3F1EA;--onbtn:#1A1915}
+.pr{--bg:#000;--fg:#FFFFFF;--mute:#8A8A8A}
+.a.pr{--acc:#8EA4FF;--panel:#141518;--track:#2B2D34;--tile:#22242A}
+.b.pr{--acc:#FFE14A;--panel:#1F1E1A;--track:#34332D;--tile:#2C2B26}
+
+/* shared screen parts */
+.top{display:flex;align-items:center;gap:8px;padding:14px 18px 0 24px;min-height:64px}
+.top .sp{flex:1}
+.iconbtn{width:44px;height:44px;display:grid;place-items:center;border-radius:22px;color:var(--fg)}
+.mark{font-weight:700;font-size:26px;letter-spacing:-.02em;line-height:1}
+.a .mark{display:inline-flex;flex-direction:column;align-items:center}
+.a .mark .rt{font:500 11px/1 "Zen Kaku Gothic New",sans-serif;letter-spacing:.06em;color:var(--acc);margin-bottom:5px}
+.b .mark{font-weight:900;letter-spacing:-.01em}
+.pad{padding:0 24px}
+.t1{font-size:34px;line-height:1.1;letter-spacing:-.02em;font-weight:600;margin:0;text-wrap:balance}
+.b .t1{font-weight:900;font-size:32px;line-height:1.2;letter-spacing:0}
+.body{font-size:17px;line-height:1.5;color:var(--mute);margin:14px 0 0}
+.meta{font-size:15px;color:var(--mute)}
+.grow{flex:1}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;height:56px;border-radius:28px;font-size:17px;font-weight:600;width:100%}
+.a .btn.main{background:var(--acc);color:var(--onacc)}
+.b .btn.main{background:var(--btn);color:var(--onbtn);font-weight:700}
+.btn.text{height:48px;color:var(--fg);font-weight:600}
+.b .btn.text{font-weight:700}
+.foot{padding:0 24px 18px;display:flex;flex-direction:column;gap:6px}
+.steps{display:flex;gap:6px;flex:1}
+.steps i{height:4px;flex:1;max-width:28px;border-radius:2px;background:var(--rule)}
+.steps i.on{background:var(--fg)}
+.a .steps i.on{background:var(--acc)}
+.skip{font-weight:600;font-size:16px;padding:12px 6px;color:var(--fg)}
+.b .skip{font-weight:700}
+
+/* A: library */
+.lib{list-style:none;margin:0;padding:22px 0 0}
+.lib li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:baseline;padding:13px 24px 13px 0}
+.lib .tri{width:12px;height:14px;align-self:start;justify-self:center;color:var(--acc);margin-top:7px}
+.lib .tt{font-size:22px;font-weight:600;letter-spacing:-.01em;line-height:1.25}
+.lib .dur{font-size:17px;color:var(--fg);font-variant-numeric:tabular-nums;padding-left:12px}
+.lib .meta{grid-column:2}
+/* B: library with hanging times */
+.blib{list-style:none;margin:0;padding:18px 0 0}
+.blib li{display:grid;grid-template-columns:84px minmax(0,1fr);padding:12px 24px 12px 0}
+.blib .n{font-weight:900;font-size:34px;line-height:1;text-align:right;padding-right:16px;font-variant-numeric:tabular-nums}
+.blib .n small{display:block;font-size:13px;font-weight:700;color:var(--mute);margin-top:4px}
+.blib .tt{font-size:21px;font-weight:700;line-height:1.3}
+.hl{background:linear-gradient(transparent 38%,var(--hi) 38%,var(--hi) 92%,transparent 92%);-webkit-box-decoration-break:clone;box-decoration-break:clone;padding:0 4px;margin:0 -4px;color:var(--fg)}
+.dark .hl{color:var(--onhi);background:var(--hi);border-radius:6px;padding:1px 6px;margin:0 -6px}
+
+/* option rows (empty state, first script) */
+.opts{list-style:none;margin:0;padding:0}
+.opts li{display:flex;gap:16px;align-items:flex-start;padding:15px 0}
+.opts .ic{margin-top:1px;color:var(--fg)}
+.a .opts .ic{color:var(--acc)}
+.opts b{display:block;font-size:19px;font-weight:600}
+.b .opts b{font-weight:700}
+.opts span{display:block;font-size:15px;color:var(--mute);margin-top:2px}
+.b .opts{background:var(--soft);border-radius:22px;padding:4px 20px}
+.b .opts li+li{border-top:1px solid var(--rule)}
+
+/* language */
+.lang{list-style:none;margin:28px 0 0;padding:0}
+.lang li{display:flex;align-items:center;gap:16px;padding:18px 0;border-bottom:1px solid var(--rule)}
+.lang li:first-child{border-top:1px solid var(--rule)}
+.lang .nm{font-size:24px;font-weight:600;flex:1}
+.b .lang .nm{font-weight:700}
+.lang .mb{font-size:15px;color:var(--mute);font-variant-numeric:tabular-nums}
+.box{width:26px;height:26px;border-radius:8px;border:2px solid var(--mute);display:grid;place-items:center;flex:none}
+.box.on{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
+.box .ic{width:18px;height:18px;stroke-width:2.6}
+.b .lang{margin-top:26px}
+.b .lang li{border:0;padding:16px 18px;border-radius:20px;background:var(--soft);margin-bottom:10px}
+.b .lang li.on{background:var(--hi);color:var(--onhi)}
+.b .lang li.on .mb{color:#5a5442}
+.b .box{border-radius:13px}
+/* language as hand-drawn speech bubbles (Marker only) */
+.bubs{display:flex;flex-direction:column;gap:12px;margin-top:30px}
+.bub{position:relative;width:296px;height:128px;border:0;background:none;padding:0;color:var(--fg);font-family:var(--ui);text-align:left;cursor:pointer}
+.bub.r{align-self:flex-end}
+.bub svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.bub .ln{fill:none;stroke:var(--fg);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.bub .ln2{fill:none;stroke:var(--fg);stroke-width:1.2;opacity:.3;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.bub .sw{fill:var(--hi);display:none}
+.bub.on .sw{display:inline}
+.bub.on .ln{stroke-width:2.8}
+.bub .in{position:absolute;left:30px;right:26px;top:22px;display:flex;flex-direction:column;gap:12px}
+.bub .hi{font-weight:900;font-size:30px;line-height:1.15;letter-spacing:-.01em}
+.bub.on .hi{color:var(--onhi)}
+.bub .mt{display:flex;gap:14px;font-size:15px;font-weight:700;color:var(--mute)}
+.bub .mt span+span{font-weight:500;font-variant-numeric:tabular-nums}
+.b .box.on{background:var(--onhi);border-color:var(--onhi);color:var(--hi)}
+
+/* download line */
+.dl{display:flex;flex-direction:column;gap:8px;padding:0 24px 12px}
+.dl .r{display:flex;justify-content:space-between;font-size:15px;color:var(--mute);font-variant-numeric:tabular-nums}
+.bar{height:4px;border-radius:2px;background:var(--rule);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--fg)}
+.a .bar i{background:var(--acc)}
+
+/* settings */
+.set{padding:0 24px;overflow:hidden}
+.grp{font-size:14px;color:var(--mute);margin:18px 0 0}
+.a .grp{color:var(--acc);font-weight:600}
+.srow{display:flex;align-items:center;gap:12px;min-height:48px;font-size:17px}
+.srow .l{flex:1}
+.srow .v{color:var(--mute);font-size:16px;text-align:right}
+.sw{width:46px;height:28px;border-radius:14px;background:var(--rule);position:relative;flex:none}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:11px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.sw.on{background:var(--acc)}
+.b .sw.on{background:var(--fg)}
+.b.dark .sw.on{background:var(--hi)}
+.b.dark .sw.on::after{background:var(--onhi);box-shadow:none}
+.sw.on::after{left:21px}
+.unlock{display:flex;align-items:center;gap:12px;margin:10px 0 4px;padding:16px 18px;border-radius:18px;background:var(--soft)}
+.unlock .l{flex:1}
+.unlock b{display:block;font-size:17px;font-weight:600}
+.unlock .l span{font-size:15px;color:var(--mute)}
+.pill{height:40px;padding:0 18px;border-radius:20px;font-weight:600;font-size:16px;display:flex;align-items:center}
+.a .pill{background:var(--acc);color:var(--onacc)}
+.b .pill{background:var(--btn);color:var(--onbtn);font-weight:700}
+.b .sgroup{background:var(--soft);border-radius:22px;padding:0 18px;margin-top:6px}
+.b .sgroup .srow+.srow{border-top:1px solid var(--rule)}
+.b .grp{margin:14px 0 0 4px}
+.b .unlock{background:var(--hi);color:var(--onhi)}
+.b .unlock .l span{color:#5a5442}
+
+/* ---------- prompter ---------- */
+.pro{position:absolute;inset:0;background:#000;overflow:hidden}
+.pro::after{content:"";position:absolute;left:0;right:0;top:0;height:120px;background:linear-gradient(#000 20%,transparent);pointer-events:none}
+.prog{position:absolute;top:0;z-index:2;left:0;right:0;height:2px;background:#1c1c1c}
+.prog i{display:block;height:100%;width:31%;background:var(--acc);opacity:.8}
+.read{position:absolute;left:34px;right:26px;font:500 40px/1.24 "Atkinson Hyperlegible Next",sans-serif;color:#fff;letter-spacing:.005em}
+.read p{margin:0 0 30px}
+.read .h{font-size:28px;font-weight:600;color:#7a7a7a;margin:0 0 14px}
+.above{bottom:calc(100% - var(--eye));color:#5c5c5c}
+.above p:last-child{margin-bottom:12px}
+.below{top:var(--eye)}
+.eye{position:absolute;left:8px;top:calc(var(--eye) + 9px);width:14px;height:18px;color:var(--acc)}
+.listen{position:absolute;z-index:2;top:18px;right:20px;display:flex;align-items:center;gap:8px;color:#8a8a8a;font-size:13px}
+.lvl{display:flex;gap:3px;align-items:flex-end;height:14px}
+.lvl i{width:3px;border-radius:1.5px;background:var(--acc)}
+.lvl i.off{background:#3a3a3a}
+.kana{font:700 15px/1 "Zen Maru Gothic",sans-serif;letter-spacing:.08em;color:#4a4a4a}
+.kana em{font-style:normal;color:var(--acc)}
+.dim .read{opacity:.4}
+.dim .eye,.dim .listen{opacity:.4}
+.panel{position:absolute;left:0;right:0;bottom:0;background:var(--panel);border-radius:28px 28px 0 0;padding:22px 22px 34px;color:#fff;font-family:var(--ui)}
+.ptop{display:flex;align-items:center;gap:4px}
+.ptop .tt{flex:1;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.b .ptop .tt{font-weight:700}
+.trans{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin-top:16px}
+.trans .side{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:14px;color:#d8d8d8;justify-self:center}
+.play{width:68px;height:68px;border-radius:34px;background:var(--acc);color:#000;display:grid;place-items:center}
+.play .ic{width:26px;height:26px;margin-left:3px}
+.times{display:flex;justify-content:space-between;align-items:baseline;margin-top:14px;font-size:15px;font-variant-numeric:tabular-nums}
+.times .sec{color:var(--mute)}
+.tl{position:relative;height:28px;margin-top:4px}
+.tl .tr{position:absolute;left:0;right:0;top:12px;height:4px;border-radius:2px;background:var(--track)}
+.tl .fi{position:absolute;left:0;top:12px;height:4px;border-radius:2px;background:var(--acc)}
+.tl .tk{position:absolute;top:9px;width:2px;height:10px;border-radius:1px;background:#6a6a6a}
+.tl .th{position:absolute;top:5px;width:18px;height:18px;margin-left:-9px;border-radius:9px;background:#fff}
+.sl{display:grid;grid-template-columns:62px minmax(0,1fr) 74px;align-items:center;gap:12px;margin-top:14px;font-size:15px}
+.sl .v{text-align:right;color:var(--mute);font-variant-numeric:tabular-nums}
+.sl .tl{margin:0}
+.fv{display:flex;align-items:center;gap:14px;margin-top:18px;padding-top:16px;border-top:1px solid #2a2b30}
+.b .fv{border-color:#34332d}
+.fv .l{flex:1}
+.fv b{display:block;font-size:17px;font-weight:600}
+.b .fv b{font-weight:700}
+.fv span{font-size:14px;color:var(--mute)}
+.pr .sw{background:var(--track)}
+.pr .sw.on{background:var(--acc)}
+.pr .sw.on::after{background:#000;box-shadow:none}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:18px;text-align:center;font-size:14px;color:#d8d8d8}
+.tiles .c{width:52px;height:52px;border-radius:26px;background:var(--tile);display:grid;place-items:center;margin:0 auto 8px;color:#fff}
+.b .tiles .c{border-radius:18px}
+
+/* A welcome: a small running prompter */
+.mini{margin:6px 24px 0;height:300px;border-radius:24px;background:#000;position:relative;overflow:hidden}
+.mini .txt{position:absolute;left:34px;right:22px;top:20px;font:500 26px/1.3 "Atkinson Hyperlegible Next",sans-serif;color:#fff;animation:glide 9s linear infinite}
+.mini .txt p{margin:0 0 18px}
+.mini .txt .d{color:#5c5c5c}
+.mini .eye{left:12px;top:113px;width:11px;height:14px;color:#8EA4FF}
+.mini::after{content:"";position:absolute;inset:0;background:linear-gradient(#000 0,transparent 26%,transparent 70%,#000 100%);pointer-events:none}
+@keyframes glide{from{transform:translateY(0)}to{transform:translateY(-140px)}}
+@media (prefers-reduced-motion:reduce){.mini .txt{animation:none}}
+/* B welcome: a yellow field */
+.field{background:var(--hi);color:var(--onhi);margin:-38px 0 0;padding:120px 24px 34px;height:430px;display:flex;flex-direction:column;justify-content:flex-end}
+.field .big{font:900 64px/1 "Zen Maru Gothic",sans-serif;letter-spacing:-.02em}
+.field .kn{font:700 17px/1 "Zen Maru Gothic",sans-serif;letter-spacing:.2em;margin-top:14px}
+</style>
+</head>
+<body>
+<section class="intro">
+  <h1>Perapera, UI round 2</h1>
+  <p>Two directions, each shown on every screen with the same words, so what you compare is the look. Each uses one typeface family for the interface, one accent color and one recurring mark. The reading surface is identical in both: pure black, white Atkinson Hyperlegible Next.</p>
+  <p>The paused panel is dark in both themes. You open it while the phone sits on the rig, and a white sheet would flash the glass.</p>
+</section>
+
+<section class="dir">
+  <h2>A. Ruri</h2>
+  <p>White paper, ink, and one lapis blue (ruri, the Japanese pigment). Atkinson Hyperlegible Next everywhere, so the menus speak with the same voice as the script. The eyeline triangle is the only mark: where you read, which script you left off in, what is selected. ぺらぺら sits over the name as ruby, the small reading aid set above Japanese words. Dark mode is true black, the prompter's own black.</p>
+</section>
+<div class="rowname">Daily screens</div><div class="row" id="a-main"></div>
+<div class="rowname">First run</div><div class="row" id="a-first"></div>
+<div class="rowname">Dark theme</div><div class="row" id="a-dark"></div>
+
+<section class="dir">
+  <h2 class="b">B. Marker</h2>
+  <p>Rounded Zen Maru Gothic, ink on white, and a highlighter yellow that marks only what is on or selected. It never colors text. The library hangs reading times in the left column, since that is what you check before a take. Controls sit in soft grouped panels with no outlines or shadows. ぺらぺら is the listening light on the prompter: the kana fill in as it hears you. Dark mode is a warm charcoal, so the prompter's pure black still feels like going on air.</p>
+</section>
+<div class="rowname">Daily screens</div><div class="row" id="b-main"></div>
+<div class="rowname">First run</div><div class="row" id="b-first"></div>
+<div class="rowname">Dark theme</div><div class="row" id="b-dark"></div>
+
+<script>
+{
+const P = {
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/><circle cx="12" cy="12" r="6.6"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  paste:'<rect x="5.5" y="4.5" width="13" height="16.5" rx="2"/><path d="M9 3.5h6v3H9z"/>',
+  file:'<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/>',
+  folder:'<path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
+  pen:'<path d="M4 20l4.2-1L19 8.2 15.8 5 5 15.8z"/>',
+  mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
+  restart:'<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/>',
+  close:'<path d="M6 6l12 12M18 6L6 18"/>',
+  mirror:'<path d="M12 3v18" stroke-dasharray="2 3"/><path d="M9 7l-5 5 5 5zM15 7l5 5-5 5z"/>',
+  frame:'<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
+  rotate:'<rect x="3" y="8" width="13" height="13" rx="2"/><path d="M13 3.5a7 7 0 0 1 7 7M20 10.5l1.5-2M20 10.5l-2.2-1"/>',
+  timer:'<circle cx="12" cy="13.5" r="7"/><path d="M12 10v3.5l2.5 2M10 3h4"/>',
+  back:'<path d="M15 5l-7 7 7 7"/>',
+  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+};
+const ic = (n, cls='ic') => `<svg class="${cls}" viewBox="0 0 24 24">${P[n]}</svg>`;
+const tri = c => `<svg class="${c}" viewBox="0 0 12 14"><path d="M0 0L12 7L0 14Z" fill="currentColor"/></svg>`;
+const playIc = `<svg class="ic fillic" viewBox="0 0 24 24"><path d="M7 4.5v15L19.5 12z"/></svg>`;
+const sbar = `<div class="sb"><span>9:41</span><span><svg viewBox="0 0 18 12"><path d="M1 11h2V8H1zM5 11h2V6H5zM9 11h2V3H9zM13 11h2V1h-2z" fill="currentColor"/></svg><svg viewBox="0 0 24 12"><rect x=".5" y=".5" width="20" height="11" rx="3" fill="none" stroke="currentColor"/><rect x="2.5" y="2.5" width="13" height="7" rx="1.5" fill="currentColor"/><rect x="21.5" y="4" width="1.8" height="4" rx=".9" fill="currentColor"/></svg></span></div>`;
+const phone = (d, t, inner) => `<div class="ph ${d} ${t}">${t === 'night' ? '' : sbar}${inner}<div class="gest"></div></div>`;
+const cell = (html, name, note='') => `<div class="cell">${html}<p class="cap"><b>${name}</b>${note ? ' ' + note : ''}</p></div>`;
+
+const scripts = [
+  {t:'Plus petit', lang:'Français', min:9, note:'stopped at 4:12', cur:true},
+  {t:'Welcome to Perapera', lang:'English', min:2},
+  {t:'Teaser saison 2', lang:'Français', min:1},
+  {t:'Sponsor read', lang:'English', min:1},
+];
+const wordmark = d => d === 'a'
+  ? `<div class="mark"><span class="rt">ぺらぺら</span>perapera</div>`
+  : `<div class="mark">perapera</div>`;
+const header = d => `<div class="top">${wordmark(d)}<span class="sp"></span><button class="iconbtn" aria-label="Settings">${ic('gear')}</button></div>`;
+
+function library(d, t) {
+  const list = d === 'a'
+    ? `<ul class="lib">${scripts.map(s => `<li>${s.cur ? tri('tri') : '<span></span>'}<span class="tt">${s.t}</span><span class="dur">${s.min} min</span><span class="meta">${s.lang}${s.note ? ', ' + s.note : ''}</span></li>`).join('')}</ul>`
+    : `<ul class="blib">${scripts.map(s => `<li><span class="n">${s.min}<small>min</small></span><span><span class="tt">${s.cur ? `<span class="hl">${s.t}</span>` : s.t}</span><span class="meta" style="display:block;margin-top:4px">${s.lang}${s.note ? ', ' + s.note : ''}</span></span></li>`).join('')}</ul>`;
+  return phone(d, t, `<div class="scr">${header(d)}${list}<div class="grow"></div><div class="foot"><button class="btn main">${ic('plus')}New script</button></div></div>`);
+}
+
+const addOpts = `<ul class="opts">
+  <li>${ic('paste')}<div><b>Paste</b></div></li>
+  <li>${ic('file')}<div><b>Import a file</b><span>.txt, .md or .docx</span></div></li>
+  <li>${ic('folder')}<div><b>Link a notes folder</b><span>Obsidian or any Markdown folder</span></div></li>
+  <li>${ic('pen')}<div><b>Write one</b></div></li></ul>`;
+
+function empty(d, t) {
+  return phone(d, t, `<div class="scr">${header(d)}<div class="grow" style="max-height:120px"></div><div class="pad"><h1 class="t1" style="margin-bottom:18px">Add a script</h1>${addOpts}</div><div class="grow"></div><div class="foot"><button class="btn text">Open the welcome script</button></div></div>`);
+}
+
+const before = `<p>Welcome to Perapera. Read this out loud and the text moves at your pace.</p><p class="h">Going off script</p>`;
+const after = `<p>Say something that isn't written here. The text waits for you. Come back to the script and it catches up.</p>`;
+function prompter(d, paused) {
+  const listen = d === 'a'
+    ? `<div class="listen">${ic('mic')}<span class="lvl"><i style="height:6px"></i><i style="height:11px"></i><i style="height:14px"></i><i class="off" style="height:8px"></i></span></div>`
+    : `<div class="listen"><span class="kana" aria-label="Listening"><em>ぺら</em>ぺら</span></div>`;
+  const panel = paused ? `<div class="panel">
+    <div class="ptop"><span class="tt">Welcome to Perapera</span><button class="iconbtn" aria-label="Close">${ic('close')}</button></div>
+    <div class="times"><span>0:41</span><span class="sec">Going off script</span><span>2:10</span></div>
+    <div class="tl"><div class="tr"></div><div class="fi" style="width:31%"></div><i class="tk" style="left:28%"></i><i class="tk" style="left:57%"></i><i class="tk" style="left:81%"></i><div class="th" style="left:31%"></div></div>
+    <div class="trans"><button class="side" aria-label="Restart">${ic('restart')}Restart</button><button class="play" aria-label="Play">${playIc}</button><button class="side" aria-label="Countdown">${ic('timer')}3 s</button></div>
+    <div class="sl"><span>Speed</span><div class="tl"><div class="tr"></div><div class="fi" style="width:46%"></div><div class="th" style="left:46%"></div></div><span class="v">140 wpm</span></div>
+    <div class="sl"><span>Size</span><div class="tl"><div class="tr"></div><div class="fi" style="width:58%"></div><div class="th" style="left:58%"></div></div><span class="v">40</span></div>
+    <div class="fv">${ic('mic')}<div class="l"><b>Follow voice</b><span>8 free takes left</span></div><span class="sw on"></span></div>
+    <div class="tiles"><div><div class="c">${ic('mirror')}</div>Mirror</div><div><div class="c">${ic('frame')}</div>Frame</div><div><div class="c">${ic('rotate')}</div>Rotate</div></div>
+  </div>` : '';
+  return phone(d + ' pr', 'night', `<div class="pro ${paused ? 'dim' : ''}" style="--eye:${paused ? 214 : 300}px"><div class="prog"><i></i></div>${listen}<div class="read above">${before}</div>${tri('eye')}<div class="read below">${after}</div></div>${panel}`);
+}
+
+function settings(d, t) {
+  const row = (l, v) => `<div class="srow"><span class="l">${l}</span>${v}</div>`;
+  const val = v => `<span class="v">${v}</span>`;
+  const g = (name, rows) => d === 'a' ? `<div class="grp">${name}</div>${rows}` : `<div class="grp">${name}</div><div class="sgroup">${rows}</div>`;
+  return phone(d, t, `<div class="scr"><div class="top" style="padding-left:12px"><button class="iconbtn" aria-label="Back">${ic('back')}</button><span style="font-size:21px;font-weight:${d==='a'?600:700}">Settings</span></div><div class="set">
+    <div class="unlock"><div class="l"><b>Follow voice</b><span>8 free takes left</span></div><span class="pill">Unlock</span></div>
+    ${g('Reading', row('Font', val('Atkinson Hyperlegible')) + row('Eyeline', val('Upper third')) + row('Full brightness', '<span class="sw on"></span>'))}
+    ${g('Voice', row('Languages', val('Français')) + row('Voice commands', val('Off')))}
+    ${g('Controls', row('Remotes and gestures', val('3 keys')))}
+    ${g('App', row('Notes folder', val('Vidéos')) + row('Theme', val('System')) + row('Setup guide', ''))}
+  </div></div>`);
+}
+
+function welcome(d, t) {
+  const stepsBar = n => `<div class="top"><div class="steps">${[0,1,2,3].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div><button class="skip">Skip</button></div>`;
+  if (d === 'a') return phone(d, t, `<div class="scr">${stepsBar(0)}<div class="mini">${tri('eye')}<div class="txt"><p class="d">Welcome to Perapera.</p><p>Read this out loud and the text moves at your pace.</p><p>Say something that isn't written here. The text waits for you.</p><p>Come back to the script and it catches up.</p></div></div>
+    <div class="pad" style="margin-top:30px"><h1 class="t1">Read out loud. The text keeps up.</h1><p class="body">It waits while you improvise and catches up when you return. Speech recognition runs on the phone, with no account.</p></div><div class="grow"></div><div class="foot"><button class="btn main">Start</button></div></div>`);
+  return phone(d, t, `<div class="scr"><div class="field"><div class="big">perapera</div><div class="kn">ぺらぺら</div></div><div class="top" style="position:absolute;top:38px;left:0;right:0;color:var(--onhi)"><span class="sp" style="flex:1"></span><button class="skip" style="color:var(--onhi)">Skip</button></div>
+    <div class="pad" style="margin-top:30px"><h1 class="t1">Read out loud. The text keeps up.</h1><p class="body">It waits while you improvise and catches up when you return. Speech recognition runs on the phone, with no account.</p></div><div class="grow"></div><div class="foot"><button class="btn main">Start</button></div></div>`);
+}
+function stepsTop(n) { return `<div class="top"><div class="steps">${[0,1,2,3].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div><button class="skip">Skip</button></div>`; }
+
+// One wobbly pencil bubble, tail bottom-left; mirrored for the reply bubble.
+const BUBBLE = 'M26 9 C92 4 208 6 272 10 C289 12 295 23 294 45 C293 69 295 84 291 96 C288 107 278 110 260 110 L122 111 C101 111 82 110 68 111 L42 127 L50 111 C30 111 13 109 9 97 C4 80 5 51 7 31 C9 15 15 10 26 9 Z';
+const SWIPE = 'M18 29 C50 24 120 26 170 22 C179 22 185 27 179 33 C186 38 183 46 177 49 C184 54 175 60 166 59 C120 61 60 58 22 62 C13 62 11 56 16 52 C10 48 11 40 17 37 C11 34 12 29 18 29 Z';
+function bubble(greet, nm, on, right) {
+  const flip = right ? ' transform="translate(300 0) scale(-1 1)"' : '';
+  return `<button class="bub${right ? ' r' : ''}${on ? ' on' : ''}" aria-pressed="${on}"><svg viewBox="0 0 300 130" preserveAspectRatio="none" aria-hidden="true"><g${flip}><path class="sw" d="${SWIPE}"/><path class="ln2" d="${BUBBLE}" transform="translate(1.2 1)"/><path class="ln" d="${BUBBLE}"/></g></svg><span class="in"><span class="hi">${greet}</span><span class="mt"><span>${nm}</span><span>71 MB</span></span></span></button>`;
+}
+
+function language(d, t) {
+  if (d === 'b') return phone(d, t, `<div class="scr">${stepsTop(1)}<div class="pad" style="margin-top:26px"><h1 class="t1">Which language do you record in?</h1><div class="bubs">${bubble('Bonjour !', 'Français', true, false)}${bubble('Hello!', 'English', false, true)}</div><p class="body" style="font-size:15px;margin-top:18px">Pick both if you record in both. The download runs in the background.</p></div><div class="grow"></div><div class="foot"><button class="btn main">Download</button><button class="btn text">Not now</button></div></div>`);
+  const li = (nm, on) => `<li class="${on ? 'on' : ''}"><span class="box ${on ? 'on' : ''}">${on ? ic('check') : ''}</span><span class="nm">${nm}</span><span class="mb">71 MB</span></li>`;
+  return phone(d, t, `<div class="scr">${stepsTop(1)}<div class="pad" style="margin-top:26px"><h1 class="t1">Which language do you record in?</h1><ul class="lang">${li('Français', true)}${li('English', false)}</ul><p class="body" style="font-size:15px">Pick both if you record in both. The download runs in the background.</p></div><div class="grow"></div><div class="foot"><button class="btn main">Download</button><button class="btn text">Not now</button></div></div>`);
+}
+
+function micro(d, t) {
+  return phone(d, t, `<div class="scr">${stepsTop(2)}<div class="pad" style="margin-top:26px"><h1 class="t1">It listens on the phone only.</h1><p class="body">Speech becomes text here and is then discarded. The mic is on only while Follow voice is on.</p></div><div class="grow"></div>
+    <div class="dl"><div class="r"><span>Français</span><span>38 %</span></div><div class="bar"><i style="width:38%"></i></div></div>
+    <div class="foot"><button class="btn main">${ic('mic')}Allow microphone</button><button class="btn text">Not now</button></div></div>`);
+}
+
+function first(d, t) {
+  return phone(d, t, `<div class="scr">${stepsTop(3)}<div class="pad" style="margin-top:26px"><h1 class="t1" style="margin-bottom:16px">Add your first script</h1>${addOpts}</div><div class="grow"></div><div class="foot"><button class="btn text">Try the welcome script first</button></div></div>`);
+}
+
+const fill = (id, cells) => { document.getElementById(id).innerHTML = cells.join(''); };
+for (const d of ['a', 'b']) {
+  fill(d + '-main', [
+    cell(library(d, 'light'), 'Library', d === 'a' ? 'The triangle marks where you left off.' : 'Reading time first, the script you left off in is highlighted.'),
+    cell(empty(d, 'light'), 'Library, empty', 'Four ways in, nothing else.'),
+    cell(prompter(d, false), 'Reading', d === 'a' ? 'Listening: mic and level, top right.' : 'Listening: the kana fill with your voice.'),
+    cell(prompter(d, true), 'Paused', 'One sheet for every control. The free takes sit under the feature they count.'),
+    cell(settings(d, 'light'), 'Settings', 'Values only, no helper text.'),
+  ]);
+  fill(d + '-first', [
+    cell(welcome(d, 'light'), 'Welcome', d === 'a' ? 'The picture is the product, running.' : 'One yellow field, the name, the kana.'),
+    cell(language(d, 'light'), 'Language', 'Preselected from the phone. Both can be picked.'),
+    cell(micro(d, 'light'), 'Microphone', 'Asked right after the download starts, which keeps running here.'),
+    cell(first(d, 'light'), 'First script', 'Same list as the empty library.'),
+  ]);
+  fill(d + '-dark', [
+    cell(library(d, 'dark'), 'Library'),
+    cell(language(d, 'dark'), 'Language'),
+    cell(settings(d, 'dark'), 'Settings'),
+  ]);
+}
+const solo = () => {
+  const h = location.hash.slice(1);
+  const on = !!(h && document.getElementById(h));
+  document.body.classList.toggle('solo', on);
+  for (const r of document.querySelectorAll('.row')) r.style.display = on && r.id !== h ? 'none' : '';
+};
+addEventListener('hashchange', solo); solo();
+}
+</script>
+</body>
+</html>

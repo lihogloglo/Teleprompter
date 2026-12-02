@@ -30,9 +30,9 @@ This script teaches the app while you read it out loud. Anything dimmed is a sta
 
 ## Follow voice
 
-Tap the screen to pause, then turn on the Follow voice chip. The first time, the app asks for the microphone, and Settings offers a speech model for your language. Everything runs on the phone. (pause)
+Tap the screen to pause, then tap the Follow voice chip. If the speech model for your language is not on the phone yet, that tap downloads it. The first time you turn it on, the app asks for the microphone. Everything runs on the phone. (pause)
 
-Now read at your own pace. The text moves when you speak and waits when you stop. Slow down, speed up: it follows *you*, not a timer.
+Now read at your own pace. The text moves when you speak and waits when you stop. Slow down or speed up, and the text keeps pace.
 
 ## Improvise
 
@@ -102,7 +102,7 @@ That's everything. Open your own script, and break a leg.
 
 ## Sources
 
-This section is dropped: a trailing Sources, References or Notes section is research, not script.
+This section is dropped: the prompter leaves out a trailing Sources, References or Notes section, where research notes usually go.
 """.trim()
 
     val FR = """
@@ -116,9 +116,9 @@ Ce texte vous apprend à utiliser l'application pendant que vous le lisez à voi
 
 ## Suivi de la voix
 
-Touchez l'écran pour faire une pause, puis activez la puce Follow voice. La première fois, l'application demande l'accès au micro, et les réglages proposent un modèle de reconnaissance pour votre langue. Tout reste sur le téléphone. (pause)
+Touchez l'écran pour faire une pause, puis touchez la puce Follow voice. Si le modèle de reconnaissance de votre langue n'est pas encore sur le téléphone, ce geste le télécharge. La première fois que vous l'activez, l'application demande l'accès au micro. Tout reste sur le téléphone. (pause)
 
-Lisez maintenant à votre rythme. Le texte avance quand vous parlez et attend quand vous vous taisez. Ralentissez, accélérez : c'est lui qui vous suit, pas un minuteur.
+Lisez maintenant à votre rythme. Le texte avance quand vous parlez et attend quand vous vous taisez. Ralentissez ou accélérez, il s'adapte.
 
 ## Improviser
 
@@ -188,6 +188,6 @@ C'est tout. Ouvrez votre propre texte, et bonne prise !
 
 ## Références
 
-Cette section est retirée : une section finale Sources, Références ou Notes, c'est de la recherche, pas du texte à dire.
+Cette section est retirée : le prompteur laisse de côté une section finale Sources, Références ou Notes, là où va d'habitude la recherche.
 """.trim()
 }

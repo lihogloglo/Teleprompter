@@ -14,8 +14,21 @@ data class AsrModel(
     val joiner: String,
     val tokens: String = "tokens.txt",
     val modelType: String = "zipformer",
+    /** Sum of the file sizes on the server, for progress and the size shown before download. 0 = unknown. */
+    val sizeBytes: Long = 0,
 ) {
     val files: List<String> get() = listOf(encoder, decoder, joiner, tokens)
+
+    /** The language in its own name, as the language picker shows it. */
+    val languageName: String
+        get() = when (lang) {
+            "fr" -> "Français"
+            "en" -> "English"
+            else -> lang
+        }
+
+    /** "71 MB", with a no-break space so the unit never wraps alone. */
+    val sizeLabel: String get() = "${(sizeBytes + 500_000) / 1_000_000} MB"
 }
 
 object AsrModels {
@@ -33,6 +46,8 @@ object AsrModels {
         decoder = "decoder.onnx",
         joiner = "joiner.onnx",
         modelType = "zipformer2",
+        // HuggingFace Content-Length per file, measured 2026-12-02.
+        sizeBytes = 70_092_599L + 617_488L + 336_817L + 6_310L,
     )
 
     val FR_KROKO = AsrModel(
@@ -45,6 +60,7 @@ object AsrModels {
         decoder = "decoder.onnx",
         joiner = "joiner.onnx",
         modelType = "zipformer2",
+        sizeBytes = 70_092_599L + 617_488L + 336_817L + 5_415L,
     )
 
     // Superseded (2023): not offered for download anymore.
@@ -78,6 +94,14 @@ object AsrModels {
 
     fun byId(id: String?): AsrModel =
         (ALL + LEGACY).firstOrNull { it.id == id } ?: EN_KROKO
+
+    fun byIdOrNull(id: String?): AsrModel? = (ALL + LEGACY).firstOrNull { it.id == id }
+
+    /** The offered model for a language tag ("fr", "fr-CA"), if any. */
+    fun forLanguage(tag: String?): AsrModel? {
+        val lang = tag?.lowercase()?.substringBefore('-')?.substringBefore('_') ?: return null
+        return ALL.firstOrNull { it.lang == lang }
+    }
 
     /** Models this one replaces (same language, different id). */
     fun supersededBy(model: AsrModel): List<AsrModel> =
