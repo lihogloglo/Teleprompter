@@ -120,6 +120,25 @@ fun SettingsScreen(
             }
 
             SectionHeader("Prompter")
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Full brightness while prompting")
+                    Text(
+                        "Prompter glass reflects only part of the screen's light. Restored when you leave.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settings.maxBrightness,
+                    onCheckedChange = { scope.launch { settingsRepo.setMaxBrightness(it) } },
+                )
+            }
             Text("Countdown before start", style = MaterialTheme.typography.bodyLarge)
             Row(
                 Modifier.padding(top = 8.dp),

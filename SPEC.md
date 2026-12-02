@@ -115,13 +115,39 @@ visible, never a silent failure to follow. Matching must be Unicode/diacritic-aw
 
 | Markdown | Prompter behavior |
 |---|---|
-| Headings `#`–`######` | Section markers: shown styled, **not matched as speech**, used for quick-nav and per-section stats |
+| Headings `#`–`######` | Section markers: shown styled, **not matched as speech**, used for quick-nav and per-section stats. Rendered barely above body size (H1 1.15 em, H2 1.08, rest 1.0) in accent + bold; follow glides past them (below) |
 | Bold / italic / highlight `==` | Rendered as emphasis (spoken normally) |
 | `%%comment%%` and `[bracketed]` text | **Stage directions**: rendered dimmed/italic, excluded from matching |
-| `[[wikilinks]]` / `[md links](url)` | Render link text only |
-| Embeds `![[...]]`, images, code blocks | Stripped (v1) |
+| Performance cues in parentheses: `(pause)`, `(beat)`, `(laughs)`, `(to camera)`, `(V.O.)`; fr `(pause)`, `(silence)`, `(rire)`, `(soupir)`, `(un temps)`, `(face caméra)` | **Stage directions** (v0.9.6). Must open with a known cue word; inline also ≤ 4 words, no digits or sentence punctuation. Prose openers count only alone (`(beat)` yes, `(beat the odds)` no), and a cue word followed by a verb/relative is prose (`(points are awarded)`). Every other parenthetical is spoken: `(and that's the point)`, `(see figure 2)` |
+| ALL-CAPS camera cues: `CUT TO:`, `WIDE SHOT`, `FADE IN`, `PAN LEFT`; fr `PLAN LARGE`, `GROS PLAN`, `FONDU AU NOIR`, `CONTRECHAMP :`, `COUPE :` | **Stage directions** (v0.9.6), case-sensitive fixed list plus an optional `: CAPS DETAIL`. Acronyms and emphatic caps stay spoken (`the NASA team`, `la COUPE du monde`): single words (`CUT`, `COUPE`, `FONDU`, `INSERT`) need a colon |
+| A source line that is only a cue (`WIDE SHOT`, `Cut to: the desk`, `Coupe : gros plan`, `(laughs, then serious)`) | Whole line dimmed. Checked per source line, so a cue can't swallow the soft-wrapped text after it. A parenthetical line is a cue only if it opens with a cue word |
+| Lists `-`/`*`/`+`, `1.`/`1)`, task boxes `- [ ]`/`- [x]` | Item text spoken; bullet `•`, number as written, or `☐`/`☑` shown dimmed, not spoken; nesting indented. Items of one list sit on adjacent lines, separate lists (CommonMark: new bullet type) get a blank line. An ordered marker other than `1.` doesn't interrupt a paragraph (`2024. That year…` is text) |
+| Blockquotes `>` (nested flattened) | Spoken, with a dimmed `│` bar before each paragraph |
+| Obsidian callouts `> [!note] Title` | Title (or the capitalized type) shown as a dimmed bold label, **not spoken**; body and its list items spoken like a quote |
+| Footnote markers `[^1]` and definitions `[^1]: …` | Dropped (markers vanish; definitions with their continuation lines are skipped) |
+| Tables | **Dropped**, like code blocks: cells are reference data (shot lists, sources), and a grid can't be read on a prompter. Pipe-led rows, or a header row followed by a dash delimiter row |
+| Research sections: a heading that is exactly `Sources`, `References`, `Notes`, `Footnotes`, `Bibliography`, `Related`, `See also`, `Further reading`, `Links`; fr `Références`, `Bibliographie`, `Notes de bas de page`, `Voir aussi`, `Liens` | Heading and everything under it dropped, up to the next heading of the same or higher level. Whole heading text only: `## Notes on the launch` stays |
+| Embeds `![[...]]`, images, code blocks (```` ``` ```` or `~~~`) | Stripped (v1) |
 | Frontmatter | Hidden; parsed for per-script settings |
-| `---` horizontal rule | Visual break + optional auto-pause point |
+| `---` horizontal rule (also `***`, `- - -`) | Visual break + optional auto-pause point |
+
+**Parser (v0.9.6):** `vault/MarkdownParser.kt` stays hand-written and line-based; commonmark-java
+(BSD-2) was considered and not adopted. Half of what scripts use is Obsidian syntax outside
+CommonMark (wikilinks, `%%comments%%`, `==highlight==`, callouts, dimmed stage directions), so
+our inline pass would run over its output anyway. The block constructs needed (headings, lists,
+quotes, fences, tables, footnotes) are all decidable from line prefixes. A library would also
+make keeping `toDisplaySegments()` char-for-char aligned with `ScriptIndex` harder. Stage-direction
+rules live in `vault/StageDirections.kt`, ported from open-prompter (MIT, notice in
+`THIRD_PARTY_NOTICES.md`) with French added; theirs strip cues, ours dim them. **Fixture:** the
+first-run demo scripts (`vault/DemoScripts.kt`, EN + FR) exercise every row above, and
+`DemoScriptsTest` pins their spoken token stream and dimmed text exactly.
+
+**Unspoken blocks never stall follow** (v0.9.6, device report: a large heading filled the
+screen below the eyeline, the next words were off screen, and the screen-bounded matcher
+could not reach them). The follow scroll target (`follow/FollowTarget`, replay-tested)
+interpolates within the anchor's line toward the line of the *next spoken token*, not the
+next layout line, so headings, rules and long stage directions scroll past while the reader
+finishes the paragraph before them.
 
 ### 4.3 Per-script frontmatter settings (all optional)
 
@@ -169,6 +195,14 @@ mirror: false
   (dimmed marker) / lost (marker pulses; tap a paragraph to re-anchor manually).
 - Progress: thin edge progress bar + estimated time remaining **based on measured live WPM**.
 - Keep-screen-on; optional auto-DND during session; battery-conscious rendering.
+- **Full brightness** while the prompter is open (v0.9.6, default on, Settings toggle): a
+  window-level override (`BRIGHTNESS_OVERRIDE_FULL`), so the system brightness is untouched
+  and returns on exit. A beam-splitter glass reflects only part of the screen's light.
+- **Timebar** in the paused panel (v0.9.6): reading position as elapsed / total reading time,
+  scrubbable like a video seek bar, ticks at section starts, current section title between
+  the times. Position = spoken token under the eyeline (headings and spacing take no time);
+  total uses the live follow rate once measured, else the WPM setting. A scrub re-anchors
+  follow to the eyeline, same contract as a hand scroll (§5.4).
 
 ### 5.2 Session flow
 
@@ -572,6 +606,17 @@ floors over both languages' fixtures, 0 false fires. CI (`.github/workflows/andr
 now runs the unit tests and builds the APK on every push, and publishes a release from
 main when versionName is new. It signs with the existing debug key from a repository
 secret, so updates install in place. v0.9.5.
+**M5 slice 9 — script markdown + demo script** (2026-12-02, from the open-prompter review,
+`docs/open-prompter-review.md` items 1–3). `(pause)`-style parentheticals and `CUT TO:`-style
+caps cues were read as speech and could never match, so follow stalled on them; lists,
+quotes, callouts, footnotes and tables leaked `-`, `>`, `[^1]` and `|` into the glass.
+Stage-direction rules ported from open-prompter (MIT) with French cues added, dimmed rather
+than stripped. The parser now handles lists, quotes, callouts and footnotes, and drops tables
+and trailing research sections (§4.2). New paragraph kinds render with a dimmed marker or quote
+bar, still char-aligned with `ScriptIndex`. The stale first-run sample ("Soon, this prompter
+will listen…") is replaced by an EN/FR demo chosen by device locale. Read aloud, it teaches
+follow voice, improvising, the page-back phrase and touch re-sync. It doubles as the parser's
+golden fixture. An untouched old sample is swapped on upgrade. v0.9.6.
 **To do — next feature: distance→size calculator** (§6.1 rungs 1–2, noted 2026-07-27). Then:
 appearance profiles, marker-log file export, MediaSession for AVRCP remotes, rehearsal mode.
 Battery/thermal over a 30+ min session still unmeasured (§9 risk).
@@ -621,5 +666,6 @@ Battery/thermal over a 30+ min session still unmeasured (§9 risk).
 | [Cuperino/QPrompt-Teleprompter](https://github.com/Cuperino/QPrompt-Teleprompter) | Most polished FOSS prompter (C++/Qt); prompting UX conventions; its Android build is not production-ready |
 | [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | On-device streaming ASR engine of choice; Android APK samples + Kotlin API |
 | [Vosk](https://alphacephei.com/vosk/) | Fallback ASR: lighter models, native streaming, broad language coverage |
+| [lelanddutcher/open-prompter](https://github.com/lelanddutcher/open-prompter) | MIT, iOS; the closest open-source voice-tracking prompter (en-US only). Strongest on markdown/stage-direction stripping (ported, §4.2) and visual polish. Review: `docs/open-prompter-review.md` |
 | [TiefPrompt (F-Droid)](https://f-droid.org/packages/io.github.tiefseetauchner.tiefprompt/) | Baseline of what basic FOSS Android prompters offer |
 | Commercial bar: PromptSmart, [Teleprompter.com](https://www.teleprompter.com/), VoicePrompter, Beast | Feature bar for voice tracking on mobile; all closed + subscription |

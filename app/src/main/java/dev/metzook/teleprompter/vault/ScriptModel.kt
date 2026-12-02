@@ -15,6 +15,8 @@ data class DisplaySegment(
     val italic: Boolean = false,
     val highlight: Boolean = false,
     val stage: Boolean = false,
+    /** A list bullet/number, task box or quote bar: shown dimmed, never spoken. */
+    val marker: Boolean = false,
 )
 
 /** A heading-delimited section: title + char offset where its content begins. */
@@ -53,28 +55,59 @@ fun ParsedScript.sections(): List<Section> {
     return out
 }
 
+/** Drawn before every quote/callout paragraph (its "quote bar"). */
+const val QUOTE_BAR = "│ "
+
+/** One indent step per list nesting level. */
+private const val LIST_INDENT = "  "
+
 fun ParsedScript.toDisplaySegments(): List<DisplaySegment> {
     val out = ArrayList<DisplaySegment>()
     paragraphs.forEachIndexed { index, p ->
         if (index > 0) {
-            // Separators render unstyled: BODY kind with no flags.
-            out += DisplaySegment("\n\n", spoken = false, kind = ParaKind.BODY)
+            // Separators render unstyled: BODY kind with no flags. Items of one
+            // list, a callout title and its body, and a list line inside a
+            // quote sit on adjacent lines.
+            val prev = paragraphs[index - 1]
+            val tight = (prev.kind == ParaKind.LIST_ITEM && p.kind == ParaKind.LIST_ITEM && !p.startsList) ||
+                prev.kind == ParaKind.CALLOUT ||
+                (prev.kind == ParaKind.QUOTE && p.kind == ParaKind.QUOTE && p.marker != null)
+            out += DisplaySegment(if (tight) "\n" else "\n\n", spoken = false, kind = ParaKind.BODY)
         }
         when (p.kind) {
             ParaKind.RULE -> out += DisplaySegment("· · ·", spoken = false, kind = p.kind)
             ParaKind.HEADING -> p.inlines.forEach {
                 out += DisplaySegment(it.text, spoken = false, kind = p.kind, level = p.level)
             }
-            ParaKind.BODY -> p.inlines.forEach {
-                out += DisplaySegment(
-                    text = it.text,
-                    spoken = !it.stage,
-                    kind = p.kind,
-                    bold = it.bold,
-                    italic = it.italic,
-                    highlight = it.highlight,
-                    stage = it.stage,
-                )
+            ParaKind.CALLOUT -> {
+                out += DisplaySegment(QUOTE_BAR, spoken = false, kind = p.kind, marker = true)
+                p.inlines.forEach {
+                    out += DisplaySegment(it.text, spoken = false, kind = p.kind, bold = true, stage = it.stage)
+                }
+            }
+            ParaKind.BODY, ParaKind.LIST_ITEM, ParaKind.QUOTE -> {
+                val prefix = buildString {
+                    if (p.kind == ParaKind.QUOTE) append(QUOTE_BAR)
+                    if (p.kind == ParaKind.LIST_ITEM) repeat(p.level) { append(LIST_INDENT) }
+                    if (p.marker != null) append(p.marker).append(' ')
+                    // A list item's continuation paragraph lines up with the item text.
+                    else if (p.kind == ParaKind.LIST_ITEM) append(LIST_INDENT)
+                }
+                if (prefix.isNotEmpty()) {
+                    out += DisplaySegment(prefix, spoken = false, kind = p.kind, level = p.level, marker = true)
+                }
+                p.inlines.forEach {
+                    out += DisplaySegment(
+                        text = it.text,
+                        spoken = !it.stage,
+                        kind = p.kind,
+                        level = p.level,
+                        bold = it.bold,
+                        italic = it.italic,
+                        highlight = it.highlight,
+                        stage = it.stage,
+                    )
+                }
             }
         }
     }

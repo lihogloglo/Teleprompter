@@ -1,0 +1,112 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-02T12:00:00Z"
+ },
+ "title": "Perapera — UI directions",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "Cue card: library"
+  },
+  "A-Prompter.dc.html": {
+   "x": 470,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "Cue card: paused"
+  },
+  "A-Onboarding.dc.html": {
+   "x": 940,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "Cue card: first run"
+  },
+  "B-Library.dc.html": {
+   "x": 0,
+   "y": 1560,
+   "w": 390,
+   "h": 844,
+   "title": "Pera: library"
+  },
+  "B-Prompter.dc.html": {
+   "x": 470,
+   "y": 1560,
+   "w": 390,
+   "h": 844,
+   "title": "Pera: paused"
+  },
+  "B-Onboarding.dc.html": {
+   "x": 940,
+   "y": 1560,
+   "w": 390,
+   "h": 844,
+   "title": "Pera: first run"
+  },
+  "C-Library.dc.html": {
+   "x": 0,
+   "y": 2820,
+   "w": 390,
+   "h": 844,
+   "title": "Backstage: library"
+  },
+  "C-Prompter.dc.html": {
+   "x": 470,
+   "y": 2820,
+   "w": 390,
+   "h": 844,
+   "title": "Backstage: paused"
+  },
+  "C-Onboarding.dc.html": {
+   "x": 940,
+   "y": 2820,
+   "w": 390,
+   "h": 844,
+   "title": "Backstage: first run"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "A-Prompter.dc.html",
+  "A-Onboarding.dc.html",
+  "B-Library.dc.html",
+  "B-Prompter.dc.html",
+  "B-Onboarding.dc.html",
+  "C-Library.dc.html",
+  "C-Prompter.dc.html",
+  "C-Onboarding.dc.html"
+ ],
+ "notes": {
+  "rowA": {
+   "x": 0,
+   "y": 40,
+   "text": "A. Cue card",
+   "kind": "title1",
+   "maxW": 1330
+  },
+  "rowB": {
+   "x": 0,
+   "y": 1300,
+   "text": "B. Pera",
+   "kind": "title1",
+   "maxW": 1330
+  },
+  "rowC": {
+   "x": 0,
+   "y": 2560,
+   "text": "C. Backstage",
+   "kind": "title1",
+   "maxW": 1330
+  }
+ },
+ "designSystems": []
+}

@@ -10,3 +10,7 @@ captures/
 # Follow-session traces pulled off the phone; a trace only becomes a fixture
 # once it's promoted into app/src/test/resources.
 traces/
+
+# Locally built release APKs (published through GitHub Releases).
+teleprompter-v*.apk
+teleprompter-v*.apk.sha256

@@ -1,6 +1,7 @@
 package dev.metzook.teleprompter.vault
 
 import java.io.File
+import java.util.Locale
 
 data class ScriptMeta(
     val id: String,
@@ -20,12 +21,25 @@ data class Script(
  * filename = title. Deliberately the same shape as the Obsidian vault folder
  * that replaces this in M1 — only the directory (and SAF access) will change.
  */
-class ScriptStore(private val dir: File) {
+class ScriptStore(
+    private val dir: File,
+    /** Picks the seeded demo's language (DemoScripts); the device locale by default. */
+    private val demoLang: String = Locale.getDefault().language,
+) {
 
     init {
         if (!dir.exists()) {
             dir.mkdirs()
-            File(dir, "Welcome.md").writeText(SAMPLE_SCRIPT)
+            File(dir, DemoScripts.fileName(demoLang)).writeText(DemoScripts.forLanguage(demoLang))
+        } else {
+            // Installs seeded before v0.9.6 got a sample that predates follow
+            // voice ("Soon, this prompter will listen…"). Swap it for the demo
+            // only while it is still that untouched sample.
+            val old = File(dir, "Welcome.md")
+            if (old.isFile && old.readText().let { it.startsWith(OLD_SAMPLE_START) && OLD_SAMPLE_MARK in it }) {
+                old.delete()
+                File(dir, DemoScripts.fileName(demoLang)).writeText(DemoScripts.forLanguage(demoLang))
+            }
         }
     }
 
@@ -86,18 +100,6 @@ class ScriptStore(private val dir: File) {
     }
 }
 
-private val SAMPLE_SCRIPT = """
-Welcome! This is your teleprompter.
-
-Tap anywhere to start. After a short countdown, the text begins to glide upward. Tap again to pause it.
-
-While paused, sliders let you change the speed and the text size. The volume keys nudge the speed up or down at any moment, even mid-read, so your thumb never has to leave the side of the phone.
-
-The small amber marker on the left is your eyeline: keep your reading there and the words will come to you. The thin bar on the right shows how much of the script remains, and the faint timer in the corner estimates the time left at the current pace.
-
-If you read through a beam-splitter rig, flip the mirror toggles in the pause menu and the whole surface reverses.
-
-Soon, this prompter will listen while you speak. It will follow your pace instead of imposing one, wait for you when you improvise, and catch up the moment you return to the script.
-
-For now, enjoy the classic glide — and break a leg.
-""".trim()
+// The pre-v0.9.6 seeded sample, recognised by its first line and its stale promise.
+private const val OLD_SAMPLE_START = "Welcome! This is your teleprompter."
+private const val OLD_SAMPLE_MARK = "Soon, this prompter will listen while you speak."

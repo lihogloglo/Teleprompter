@@ -35,6 +35,38 @@ class ScriptIndexTest {
     }
 
     @Test
+    fun `parenthetical and caps cues are excluded, spoken asides are not`() {
+        val index = Replay.indexOf("Hello (pause) there, CUT TO: WIDE SHOT folks (and that's it) with NASA.")
+        assertEquals(
+            listOf("hello", "there", "folks", "and", "that", "s", "it", "with", "nasa"),
+            index.tokens.map { it.norm },
+        )
+    }
+
+    @Test
+    fun `list markers, quote bars and callout titles are rendered but never indexed`() {
+        val markdown = "Intro.\n\n- first item\n  - nested item\n3. third\n\n> [!tip] Title here\n> Quoted words.\n\n" +
+            "Note[^1].\n\n[^1]: dropped.\n\n| a | b |\n|---|---|\n| c | d |"
+        val segments = MarkdownParser.parse(markdown).toDisplaySegments()
+        val displayText = segments.joinToString("") { it.text }
+        val index = ScriptIndex.build(segments.map { SpokenSegment(it.text, it.spoken) }, MatchLang.EN)
+
+        assertEquals(
+            listOf("intro", "first", "item", "nested", "item", "third", "quoted", "words", "note"),
+            index.tokens.map { it.norm },
+        )
+        // Offsets still land on the rendered words, past the markers.
+        for (token in index.tokens) {
+            assertEquals(token.norm, TextNorm.canonical(displayText.substring(token.charStart, token.charEnd)))
+        }
+        assertTrue(displayText.contains("• first item"))
+        assertTrue(displayText.contains("3. third"))
+        assertTrue(displayText.contains("Title here"))
+        // Each list item and the quote body start a paragraph (retake anchors).
+        assertEquals(listOf(0, 1, 3, 5, 6, 8), index.paragraphStarts.toList())
+    }
+
+    @Test
     fun `split tokens share their word's char range`() {
         val segments = listOf(SpokenSegment("j'ai dit", true))
         val index = ScriptIndex.build(segments, MatchLang.FR)

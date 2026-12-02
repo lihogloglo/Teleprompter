@@ -49,6 +49,8 @@ data class PrompterSettings(
     val marginsPortrait: FrameMargins = FrameMargins(),
     val marginsLandscape: FrameMargins = FrameMargins(),
     val orientation: ScreenOrientation = ScreenOrientation.AUTO,
+    /** Screen at full brightness while the prompter is open (glass rigs lose light). */
+    val maxBrightness: Boolean = true,
     val gestures: Map<GestureSlot, PrompterAction> =
         GestureSlot.entries.associateWith { it.default },
 )
@@ -72,6 +74,7 @@ class SettingsRepository(private val context: Context) {
     private val keyMarginHLandscape = floatPreferencesKey("margin_h_landscape")
     private val keyMarginVLandscape = floatPreferencesKey("margin_v_landscape")
     private val keyOrientation = stringPreferencesKey("orientation")
+    private val keyMaxBrightness = booleanPreferencesKey("max_brightness")
 
     private fun gestureKey(slot: GestureSlot) =
         stringPreferencesKey("gesture_${slot.name.lowercase()}")
@@ -100,6 +103,7 @@ class SettingsRepository(private val context: Context) {
             orientation = p[keyOrientation]
                 ?.let { stored -> ScreenOrientation.entries.firstOrNull { it.name == stored } }
                 ?: ScreenOrientation.AUTO,
+            maxBrightness = p[keyMaxBrightness] ?: true,
             gestures = GestureSlot.entries.associateWith { slot ->
                 p[gestureKey(slot)]
                     ?.let { stored -> PrompterAction.entries.firstOrNull { it.name == stored } }
@@ -126,6 +130,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setCountdownSec(value: Int) {
         context.dataStore.edit { it[keyCountdown] = value }
+    }
+
+    suspend fun setMaxBrightness(value: Boolean) {
+        context.dataStore.edit { it[keyMaxBrightness] = value }
     }
 
     suspend fun setPinchResize(value: Boolean) {

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cue card: language step</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&amp;family=Libre+Franklin:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F2328}a:hover{color:#C8352F}
+.pick{display:flex;align-items:center;gap:12px;height:64px;padding:0 16px;background:#FFFFFF;border:1.5px solid #FFFFFF;box-shadow:0 1px 0 rgba(31,35,40,.22);font-family:'Libre Franklin',sans-serif;color:#1F2328;text-align:left}
+.pick.on{border-color:#1F2328}
+.name{flex-grow:1;font-family:'Courier Prime',monospace;font-weight:700;font-size:19px}
+.size{font-size:13px;color:#56606B;font-variant-numeric:tabular-nums}
+.box{width:22px;height:22px;border:1.5px solid #1F2328;display:flex;align-items:center;justify-content:center}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #DCE1E6; font-family: 'Libre Franklin', sans-serif; color: #1F2328; display: flex; flex-direction: column; padding: 52px 16px 34px">
+  <div style="display: flex; align-items: center; gap: 6px; height: 44px">
+    <div style="display: flex; gap: 6px; flex-grow: 1" aria-label="Step 2 of 4">
+      <span style="width: 28px; height: 3px; background: #1F2328"></span>
+      <span style="width: 28px; height: 3px; background: #C8352F"></span>
+      <span style="width: 28px; height: 3px; background: #AEB7C1"></span>
+      <span style="width: 28px; height: 3px; background: #AEB7C1"></span>
+    </div>
+    <a href="Main.dc.html" style="font-size: 15px; font-weight: 500; text-decoration: none; padding: 10px 4px">Skip</a>
+  </div>
+
+  <div style="margin-top: 40px; background: #FFFFFF; box-shadow: 0 1px 0 rgba(31,35,40,.22)">
+    <div style="height: 28px"></div>
+    <div style="height: 2px; background: #C8352F"></div>
+    <h1 style="margin: 0; padding: 3px 18px 14px; font-family: 'Courier Prime', monospace; font-weight: 700; font-size: 26px; line-height: 39px; background: repeating-linear-gradient(to bottom, transparent 0 38px, #B8CFEA 38px 39px)">Which language do you record in?</h1>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 22px">
+    <button class="pick on">
+      <span class="box"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#C8352F" stroke-width="3.5" aria-hidden="true"><path d="M4 12l5 5L20 6"></path></svg></span>
+      <span class="name">Français</span><span class="size">71 MB</span>
+    </button>
+    <button class="pick">
+      <span class="box"></span>
+      <span class="name">English</span><span class="size">71 MB</span>
+    </button>
+  </div>
+
+  <div style="flex-grow: 1"></div>
+  <button style="height: 56px; border: 0; background: #1F2328; color: #FFFFFF; font-family: 'Courier Prime', monospace; font-weight: 700; font-size: 18px">Download</button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

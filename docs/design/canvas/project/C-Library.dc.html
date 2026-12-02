@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Backstage: library</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&amp;family=Barlow+Semi+Condensed:wght@400;500;600&amp;family=M+PLUS+Rounded+1c:wght@700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#F2EDE4}a:hover{color:#9DB0FF}
+.row{display:flex;flex-direction:column;gap:3px;padding:15px 20px 16px;border-top:1px solid #26305A;text-decoration:none;color:#F2EDE4}
+.top{display:flex;align-items:baseline;gap:10px}
+.ttl{margin:0;flex-grow:1;font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:24px;letter-spacing:.2px}
+.meta{font-size:14px;color:#9AA3C7;font-variant-numeric:tabular-nums}
+.prev{margin:0;font-size:15px;color:#9AA3C7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #0E1530; font-family: 'Barlow Semi Condensed', sans-serif; color: #F2EDE4; display: flex; flex-direction: column">
+  <div style="display: flex; align-items: center; gap: 10px; padding: 52px 12px 22px 20px">
+    <span style="font-family: 'Barlow Condensed', sans-serif; font-weight: 600; font-size: 34px; letter-spacing: .3px">perapera</span>
+    <span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 5px; background: #5B7CFF; box-shadow: 0 0 10px 3px rgba(91,124,255,.55)"></span>
+    <span aria-hidden="true" style="font-family: 'M PLUS Rounded 1c', sans-serif; font-weight: 700; font-size: 11px; color: #8EA2FF; flex-grow: 1">ぺらぺら</span>
+    <button aria-label="Settings" style="width: 44px; height: 44px; border: 0; background: transparent; color: #F2EDE4; display: flex; align-items: center; justify-content: center">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></svg>
+    </button>
+  </div>
+
+  <div style="display: flex; flex-direction: column; flex-grow: 1">
+    <a href="C-Prompter.dc.html" class="row">
+      <div class="top"><p class="ttl">Welcome to Perapera</p><span class="meta">EN</span><span class="meta">2 min</span></div>
+      <p class="prev">Read this out loud. Perapera listens and moves the text at your pace.</p>
+    </a>
+    <a href="C-Prompter.dc.html" class="row">
+      <div class="top"><p class="ttl">Plus petit</p><span class="meta">FR</span><span class="meta">9 min</span></div>
+      <p class="prev">Quelle est la plus petite chose qu'on puisse voir à l'œil nu ?</p>
+    </a>
+    <a href="C-Prompter.dc.html" class="row">
+      <div class="top"><p class="ttl">Teaser saison 2</p><span class="meta">FR</span><span class="meta">1 min</span></div>
+      <p class="prev">Cette année, on part plus loin. Beaucoup plus loin.</p>
+    </a>
+    <a href="C-Prompter.dc.html" class="row" style="border-bottom: 1px solid #26305A">
+      <div class="top"><p class="ttl">Sponsor read</p><span class="meta">EN</span><span class="meta">1 min</span></div>
+      <p class="prev">This video is brought to you by [sponsor name, read slowly]</p>
+    </a>
+  </div>
+
+  <div style="padding: 16px 16px 34px">
+    <button style="width: 100%; height: 56px; border: 0; border-radius: 12px; background: #3F5EFF; color: #FFFFFF; font-family: 'Barlow Semi Condensed', sans-serif; font-weight: 600; font-size: 18px; display: flex; align-items: center; justify-content: center; gap: 10px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+      Add a script
+    </button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pera: paused prompter</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&amp;family=M+PLUS+Rounded+1c:wght@500;700;800&amp;family=Mochiy+Pop+One&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1A1523}a:hover{color:#1A1523}
+.tog{height:40px;padding:0 14px;border:2px solid #1A1523;border-radius:20px;background:#FFFFFF;color:#1A1523;font-family:'M PLUS Rounded 1c',sans-serif;font-weight:700;font-size:14px;display:flex;align-items:center;gap:6px}
+.tog.on{background:#FFE24A}
+.ico{width:44px;height:44px;border:0;background:transparent;color:#1A1523;display:flex;align-items:center;justify-content:center}
+.lbl{font-weight:700;font-size:13px;width:44px}
+.val{font-weight:700;font-size:13px;font-variant-numeric:tabular-nums;width:60px;text-align:right}
+.track{flex-grow:1;height:8px;border-radius:4px;background:#ECEAF1;position:relative}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #000000; position: relative; overflow: hidden; font-family: 'M PLUS Rounded 1c', sans-serif">
+  <div style="position: absolute; top: 16px; left: 18px; display: flex; align-items: center; gap: 8px">
+    <span style="position: relative; background: #FFFFFF; color: #1A1523; border-radius: 14px; padding: 3px 11px 4px; font-family: 'Mochiy Pop One', sans-serif; font-size: 13px">ぺらぺら<span style="position: absolute; left: 10px; bottom: -5px; width: 9px; height: 9px; background: #FFFFFF; transform: rotate(45deg)"></span></span>
+    <span style="font-weight: 700; font-size: 12px; color: #BDBDBD">EN</span>
+  </div>
+
+  <div style="position: absolute; top: 66px; left: 0; right: 0; padding: 0 30px; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 31px; line-height: 1.42; color: #FFFFFF">
+    <p style="margin: 0; color: #7A7A7A">Read this out loud. Perapera listens and moves the text at your pace.</p>
+    <p style="margin: 18px 0 0; font-family: 'M PLUS Rounded 1c', sans-serif; font-weight: 800; font-size: 31px; color: #FFE24A">Going off script</p>
+    <p style="margin: 10px 0 0">Stop and say something else. The text waits for you.</p>
+  </div>
+
+  <div aria-hidden="true" style="position: absolute; top: 239px; left: 0; width: 0; height: 0; border-top: 10px solid transparent; border-bottom: 10px solid transparent; border-left: 14px solid #FFE24A"></div>
+  <div aria-hidden="true" style="position: absolute; top: 248px; left: 16px; right: 0; height: 2px; background: #FFE24A; opacity: 0.18"></div>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; background: #FFFFFF; color: #1A1523; border-radius: 28px 28px 0 0; padding: 12px 12px 26px 18px; display: flex; flex-direction: column; gap: 12px">
+    <div style="display: flex; align-items: center; gap: 2px">
+      <p style="margin: 0; flex-grow: 1; font-weight: 800; font-size: 18px">Welcome to Perapera</p>
+      <button class="ico" aria-label="Restart"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5"></path></svg></button>
+      <button aria-label="Play" style="width: 58px; height: 58px; border: 2px solid #1A1523; border-radius: 29px; background: #FFE24A; color: #1A1523; display: flex; align-items: center; justify-content: center; box-shadow: 3px 3px 0 #1A1523"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg></button>
+      <button class="ico" aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums">
+        <span>0:41</span>
+        <span style="flex-grow: 1; text-align: center; color: #5E5670">Going off script</span>
+        <span style="color: #5E5670">2:10</span>
+      </div>
+      <div style="height: 22px; position: relative">
+        <div style="position: absolute; left: 0; right: 0; top: 7px; height: 8px; border-radius: 4px; background: #ECEAF1"></div>
+        <div style="position: absolute; left: 0; width: 31%; top: 7px; height: 8px; border-radius: 4px; background: #FFE24A; box-shadow: inset 0 0 0 2px #1A1523"></div>
+        <div style="position: absolute; left: calc(28% - 2px); top: 9px; width: 4px; height: 4px; border-radius: 2px; background: #1A1523"></div>
+        <div style="position: absolute; left: calc(61% - 2px); top: 9px; width: 4px; height: 4px; border-radius: 2px; background: #9C95AC"></div>
+        <div style="position: absolute; left: calc(84% - 2px); top: 9px; width: 4px; height: 4px; border-radius: 2px; background: #9C95AC"></div>
+        <div style="position: absolute; left: calc(31% - 11px); top: 0; width: 22px; height: 22px; border-radius: 11px; background: #FFFFFF; border: 2px solid #1A1523; box-sizing: border-box"></div>
+      </div>
+    </div>
+
+    <div style="display: flex; align-items: center; gap: 10px">
+      <span class="lbl">Speed</span>
+      <div class="track"><div style="position: absolute; left: 0; width: 28%; top: 0; height: 8px; border-radius: 4px; background: #1A1523"></div></div>
+      <span class="val">140 wpm</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px">
+      <span class="lbl">Size</span>
+      <div class="track"><div style="position: absolute; left: 0; width: 34%; top: 0; height: 8px; border-radius: 4px; background: #1A1523"></div></div>
+      <span class="val">40 sp</span>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 8px">
+      <button class="tog on"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>Follow<span style="font-size: 12px; background: #1A1523; color: #FFE24A; border-radius: 10px; padding: 0 7px">8</span></button>
+      <button class="tog">Mirror</button>
+      <button class="tog">Frame</button>
+      <button class="tog" aria-label="Rotate to landscape"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="3" y="7" width="18" height="11" rx="2"></rect><path d="M8 3h6l-2-2"></path></svg></button>
+      <button class="tog">3 s</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

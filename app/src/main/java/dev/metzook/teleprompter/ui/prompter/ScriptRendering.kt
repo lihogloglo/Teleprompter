@@ -23,17 +23,35 @@ private val HighlightBackground = Color(0x40FFC24B)
  */
 fun ParsedScript.toAnnotatedString(): AnnotatedString = buildAnnotatedString {
     toDisplaySegments().forEach { seg ->
+        // List bullets/numbers, task boxes and quote bars: dimmed, never spoken.
+        if (seg.marker) {
+            withStyle(SpanStyle(color = StageColor)) { append(seg.text) }
+            return@forEach
+        }
         when (seg.kind) {
             ParaKind.RULE -> withStyle(SpanStyle(color = StageColor)) { append(seg.text) }
             ParaKind.HEADING -> {
-                val size = (1.45f - 0.08f * (seg.level - 1).coerceIn(0, 5)).em
+                // Barely above body size: the accent colour and weight mark a
+                // heading. A big heading could fill the screen below the
+                // eyeline and hide the next words to read (device report).
+                val size = when (seg.level) {
+                    1 -> 1.15f
+                    2 -> 1.08f
+                    else -> 1f
+                }.em
                 withStyle(
                     SpanStyle(fontSize = size, fontWeight = FontWeight.Bold, color = AccentColor),
                 ) {
                     append(seg.text)
                 }
             }
-            ParaKind.BODY -> withStyle(
+            // Callout title (`> [!tip] Title`): a dimmed label, never spoken.
+            ParaKind.CALLOUT -> withStyle(
+                SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic, color = StageColor),
+            ) {
+                append(seg.text)
+            }
+            ParaKind.BODY, ParaKind.LIST_ITEM, ParaKind.QUOTE -> withStyle(
                 SpanStyle(
                     fontWeight = if (seg.bold) FontWeight.Bold else null,
                     fontStyle = if (seg.italic) FontStyle.Italic else null,

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pera: language step</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&amp;family=Mochiy+Pop+One&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1A1523}a:hover{color:#1A1523}
+.say{position:relative;display:flex;align-items:center;gap:10px;padding:18px 20px;border:2px solid #1A1523;border-radius:26px;background:#FFFFFF;color:#1A1523;font-family:'M PLUS Rounded 1c',sans-serif;text-align:left}
+.say.on{background:#FFE24A;box-shadow:3px 3px 0 #1A1523}
+.say .t{position:absolute;bottom:-9px;width:14px;height:14px;background:inherit;border-right:2px solid #1A1523;border-bottom:2px solid #1A1523;transform:rotate(45deg)}
+.hi{flex-grow:1;font-family:'Mochiy Pop One',sans-serif;font-size:24px}
+.lng{font-weight:700;font-size:14px}
+.mb{font-weight:500;font-size:13px;color:#5E5670;font-variant-numeric:tabular-nums}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFFFFF; font-family: 'M PLUS Rounded 1c', sans-serif; color: #1A1523; display: flex; flex-direction: column; padding: 52px 18px 34px; position: relative; overflow: hidden">
+  <span aria-hidden="true" style="position: absolute; left: -12px; bottom: 150px; font-family: 'Mochiy Pop One', sans-serif; font-size: 96px; color: #FFFFFF; -webkit-text-stroke: 2px #E4E1EA; transform: rotate(-12deg); letter-spacing: -6px">ぺらぺら</span>
+
+  <div style="display: flex; align-items: center; height: 44px; position: relative">
+    <div style="display: flex; gap: 6px; flex-grow: 1" aria-label="Step 2 of 4">
+      <span style="width: 10px; height: 10px; border-radius: 5px; background: #1A1523"></span>
+      <span style="width: 26px; height: 10px; border-radius: 5px; background: #FFE24A; box-shadow: inset 0 0 0 2px #1A1523"></span>
+      <span style="width: 10px; height: 10px; border-radius: 5px; background: #E4E1EA"></span>
+      <span style="width: 10px; height: 10px; border-radius: 5px; background: #E4E1EA"></span>
+    </div>
+    <a href="B-Library.dc.html" style="font-weight: 700; font-size: 15px; text-decoration: none; padding: 10px 4px">Skip</a>
+  </div>
+
+  <h1 style="margin: 36px 0 0; font-weight: 800; font-size: 30px; line-height: 1.25; position: relative">Which language do you record in?</h1>
+
+  <div style="display: flex; flex-direction: column; gap: 26px; margin-top: 32px; position: relative">
+    <button class="say on" style="margin-right: 40px">
+      <span class="hi">Bonjour !</span>
+      <span style="display: flex; flex-direction: column; align-items: flex-end"><span class="lng">Français</span><span class="mb">71 MB</span></span>
+      <span class="t" style="left: 28px"></span>
+    </button>
+    <button class="say" style="margin-left: 40px">
+      <span class="hi">Hello!</span>
+      <span style="display: flex; flex-direction: column; align-items: flex-end"><span class="lng">English</span><span class="mb">71 MB</span></span>
+      <span class="t" style="right: 28px"></span>
+    </button>
+  </div>
+
+  <div style="flex-grow: 1"></div>
+  <button style="height: 58px; border: 2px solid #1A1523; border-radius: 29px; background: #1A1523; color: #FFFFFF; font-family: 'M PLUS Rounded 1c', sans-serif; font-weight: 800; font-size: 18px; position: relative">Download</button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

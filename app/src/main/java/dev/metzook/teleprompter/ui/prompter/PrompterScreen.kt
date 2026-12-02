@@ -28,6 +28,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.Orientation
@@ -74,6 +75,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -99,6 +101,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -117,7 +124,9 @@ import dev.metzook.teleprompter.asr.AsrModels
 import dev.metzook.teleprompter.asr.AsrState
 import dev.metzook.teleprompter.asr.ModelManager
 import dev.metzook.teleprompter.follow.FollowMode
+import dev.metzook.teleprompter.follow.FollowTarget
 import dev.metzook.teleprompter.follow.FollowTrace
+import dev.metzook.teleprompter.follow.LineMetrics
 import dev.metzook.teleprompter.follow.FollowVoiceCommands
 import dev.metzook.teleprompter.follow.LangDetect
 import dev.metzook.teleprompter.follow.MatchLang
@@ -229,6 +238,7 @@ fun PrompterScreen(
     var landscapeMargins by remember { mutableStateOf(FrameMargins()) }
     var frameEditing by remember { mutableStateOf(false) }
     var orientationPref by remember { mutableStateOf(ScreenOrientation.AUTO) }
+    var maxBrightness by remember { mutableStateOf(false) }
 
     val isLandscape =
         LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -246,6 +256,7 @@ fun PrompterScreen(
         portraitMargins = s.marginsPortrait
         landscapeMargins = s.marginsLandscape
         orientationPref = s.orientation
+        maxBrightness = s.maxBrightness
         val loadedScript = withContext(Dispatchers.IO) { repo.load(scriptId) }
         if (loadedScript != null) {
             val p = withContext(Dispatchers.Default) { MarkdownParser.parse(loadedScript.body) }
@@ -299,6 +310,21 @@ fun PrompterScreen(
         onDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             insets?.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    // Full brightness for the session: a beam-splitter glass reflects only part
+    // of the screen's light. A window-level override, so the system setting is
+    // untouched and comes back by itself the moment the prompter closes.
+    DisposableEffect(activity, maxBrightness) {
+        val window = activity?.window
+        if (window == null || !maxBrightness) return@DisposableEffect onDispose { }
+        val previous = window.attributes.screenBrightness
+        window.attributes = window.attributes.apply {
+            screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL
+        }
+        onDispose {
+            window.attributes = window.attributes.apply { screenBrightness = previous }
         }
     }
 
@@ -640,6 +666,38 @@ fun PrompterScreen(
         reanchorTo(scriptIndex.firstTokenAtOrAfter(layout.getLineStart(line)))
     }
 
+    // Timebar (paused panel): the reading position is the word under the
+    // eyeline, as a fraction of the script's spoken tokens, so a scrub lands
+    // on words rather than on pixels (headings and spacing take no time).
+    val eyelineToken by remember(scriptIndex) {
+        derivedStateOf {
+            val layout = textLayout ?: return@derivedStateOf 0
+            val line = layout.getLineForVerticalPosition(scrollState.value.toFloat())
+            scriptIndex.firstTokenAtOrAfter(layout.getLineStart(line))
+        }
+    }
+    val sectionTicks = remember(scriptIndex, parsedScript) {
+        val last = (scriptIndex.tokens.size - 1).coerceAtLeast(1)
+        parsedScript.sections().map { section ->
+            section.title to scriptIndex.firstTokenAtOrAfter(section.charStart) / last.toFloat()
+        }
+    }
+
+    fun seekTo(fraction: Float) {
+        val layout = textLayout ?: return
+        if (scriptIndex.tokens.isEmpty()) return
+        val token = (fraction.coerceIn(0f, 1f) * (scriptIndex.tokens.size - 1)).roundToInt()
+        val line = layout.getLineForOffset(scriptIndex.tokens[token].charStart)
+        val target = layout.getLineTop(line).roundToInt().coerceIn(0, scrollState.maxValue)
+        scope.launch { scrollState.scrollTo(target) }
+    }
+
+    fun seekFinished() {
+        // Same contract as a hand scroll (SPEC §5.4): where the reader puts
+        // the text becomes the truth follow resumes from.
+        if (followVoice) reanchorToEyeline()
+    }
+
     suspend fun voicePageBack(pages: Int) {
         val layout = textLayout ?: return
         if (viewportPx <= 0 || userScroll.busy) return
@@ -860,20 +918,11 @@ fun PrompterScreen(
                     lastAnchor = st.anchor
                     lastAdvance = now
                 }
-                val offset = (st.anchorCharEnd - 1).coerceIn(0, layout.layoutInput.text.length)
-                val line = layout.getLineForOffset(offset)
-                val lineTop = layout.getLineTop(line)
-                val nextTop =
-                    if (line + 1 < layout.lineCount) layout.getLineTop(line + 1)
-                    else layout.getLineBottom(line)
-                // Interpolate inside the line so the target moves word by
-                // word instead of hopping a line-height at a time.
-                val lineStart = layout.getLineStart(line)
-                val lineEnd = layout.getLineEnd(line)
-                val frac =
-                    if (lineEnd > lineStart) {
-                        (offset - lineStart).toFloat() / (lineEnd - lineStart)
-                    } else 0f
+                // Glides toward the next *spoken* line, so headings and other
+                // unspoken blocks scroll past instead of parking on the eyeline.
+                val next = scriptIndex.tokens.getOrNull(st.anchor + 1)?.charStart
+                val target = FollowTarget.targetPx(st.anchorCharEnd, next, layoutMetrics(layout))
+                    .coerceIn(0f, scrollState.maxValue.toFloat())
                 val lineHeightPx = with(density) { (fontSp * 1.4f).sp.toPx() }
                 val pxPerToken =
                     if (scriptIndex.tokens.isNotEmpty() && contentHeightPx > 0) {
@@ -886,8 +935,6 @@ fun PrompterScreen(
                     if (st.mode == FollowMode.FOLLOWING && speaking) {
                         st.tokensPerSec * pxPerToken
                     } else 0f
-                val target = (lineTop + frac * (nextTop - lineTop))
-                    .coerceIn(0f, scrollState.maxValue.toFloat())
                 val delta = dynamics.step(
                     dt = dt,
                     current = scrollState.value.toFloat(),
@@ -1243,7 +1290,20 @@ fun PrompterScreen(
         ) {
             ControlsPanel(
                 title = loaded.title,
-                subtitle = "≈ ${formatTime(remainingSec)} left · $wordCount words",
+                subtitle = "$wordCount words",
+                positionFraction = if (scriptIndex.tokens.size > 1) {
+                    eyelineToken / (scriptIndex.tokens.size - 1).toFloat()
+                } else 0f,
+                // Live rate once follow has measured one, else the speed setting.
+                totalSec = if (followActive && followState.anchor >= 0) {
+                    (scriptIndex.tokens.size / followState.tokensPerSec.coerceAtLeast(0.3f))
+                        .roundToInt()
+                } else {
+                    (wordCount * 60f / wpm.coerceAtLeast(1)).roundToInt()
+                },
+                sections = sectionTicks,
+                onSeek = ::seekTo,
+                onSeekFinished = ::seekFinished,
                 wpm = wpm,
                 onWpmChange = { wpm = it },
                 onWpmChangeFinished = {
@@ -1324,6 +1384,11 @@ fun PrompterScreen(
 private fun ControlsPanel(
     title: String,
     subtitle: String,
+    positionFraction: Float,
+    totalSec: Int,
+    sections: List<Pair<String, Float>>,
+    onSeek: (Float) -> Unit,
+    onSeekFinished: () -> Unit,
     wpm: Int,
     onWpmChange: (Int) -> Unit,
     onWpmChangeFinished: () -> Unit,
@@ -1406,6 +1471,13 @@ private fun ControlsPanel(
                         Icon(Icons.Default.Close, contentDescription = "Exit")
                     }
                 }
+                Timebar(
+                    fraction = positionFraction,
+                    totalSec = totalSec,
+                    sections = sections,
+                    onSeek = onSeek,
+                    onSeekFinished = onSeekFinished,
+                )
                 // Label and value share the slider's row: half the vertical cost
                 // of the old stacked label + slider blocks.
                 LabeledSlider(
@@ -1647,6 +1719,134 @@ private fun Grip(color: Color, tall: Boolean) {
             )
             .background(color, RoundedCornerShape(3.dp)),
     )
+}
+
+/**
+ * Where you are in the script, in reading time, scrubbable like a video
+ * player's seek bar. Section ticks come from the headings; the current
+ * section's title sits between the two times.
+ */
+@Composable
+private fun Timebar(
+    fraction: Float,
+    totalSec: Int,
+    sections: List<Pair<String, Float>>,
+    onSeek: (Float) -> Unit,
+    onSeekFinished: () -> Unit,
+) {
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val shown = (dragging ?: fraction).coerceIn(0f, 1f)
+    val seek by rememberUpdatedState(onSeek)
+    val finish by rememberUpdatedState(onSeekFinished)
+    val accent = Color(0xFFFFC24B)
+    val section = sections.lastOrNull { it.second <= shown + 1e-4f }?.first
+    val thumbRadius = 7.dp
+
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                formatTime((shown * totalSec).roundToInt()),
+                style = MaterialTheme.typography.labelMedium,
+            )
+            Text(
+                section.orEmpty(),
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White.copy(alpha = 0.6f),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            )
+            Text(
+                formatTime(totalSec),
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White.copy(alpha = 0.6f),
+            )
+        }
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(28.dp)
+                .semantics {
+                    progressBarRangeInfo = ProgressBarRangeInfo(shown, 0f..1f)
+                    setProgress { target ->
+                        seek(target)
+                        finish()
+                        true
+                    }
+                }
+                .pointerInput(Unit) {
+                    val inset = thumbRadius.toPx()
+                    fun at(x: Float) =
+                        ((x - inset) / (size.width - 2 * inset).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    detectTapGestures { offset ->
+                        seek(at(offset.x))
+                        finish()
+                    }
+                }
+                .pointerInput(Unit) {
+                    val inset = thumbRadius.toPx()
+                    fun at(x: Float) =
+                        ((x - inset) / (size.width - 2 * inset).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            dragging = at(offset.x)
+                            seek(at(offset.x))
+                        },
+                        onDragEnd = {
+                            dragging = null
+                            finish()
+                        },
+                        onDragCancel = {
+                            dragging = null
+                            finish()
+                        },
+                    ) { change, _ ->
+                        change.consume()
+                        val f = at(change.position.x)
+                        dragging = f
+                        seek(f)
+                    }
+                },
+        ) {
+            val inset = thumbRadius.toPx()
+            val y = size.height / 2
+            val width = size.width - 2 * inset
+            val x = inset + width * shown
+            val stroke = 4.dp.toPx()
+            drawLine(
+                Color.White.copy(alpha = 0.18f),
+                Offset(inset, y),
+                Offset(size.width - inset, y),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+            drawLine(accent, Offset(inset, y), Offset(x, y), strokeWidth = stroke, cap = StrokeCap.Round)
+            // Section starts; a tick at 0 would only repeat the track's end.
+            sections.forEach { (_, f) ->
+                if (f <= 0.001f) return@forEach
+                val tx = inset + width * f
+                drawLine(
+                    Color.White.copy(alpha = if (f <= shown) 0.9f else 0.5f),
+                    Offset(tx, y - 6.dp.toPx()),
+                    Offset(tx, y + 6.dp.toPx()),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
+            drawCircle(accent, radius = if (dragging != null) inset * 1.25f else inset, center = Offset(x, y))
+        }
+    }
+}
+
+private fun layoutMetrics(layout: TextLayoutResult): LineMetrics = object : LineMetrics {
+    private val length = layout.layoutInput.text.length
+    override val lineCount get() = layout.lineCount
+    override fun lineForOffset(offset: Int) = layout.getLineForOffset(offset.coerceIn(0, length))
+    override fun lineTop(line: Int) = layout.getLineTop(line)
+    override fun lineBottom(line: Int) = layout.getLineBottom(line)
+    override fun lineStart(line: Int) = layout.getLineStart(line)
+    override fun lineEnd(line: Int) = layout.getLineEnd(line)
 }
 
 private fun formatTime(totalSec: Int): String {
